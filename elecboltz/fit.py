@@ -39,7 +39,7 @@ class FittingRoutine:
     total_time : float
         The total time spent on the fitting routine.
     """
-    def __init__(self, init_params: Mapping, param_keys: Sequence[str],
+    def __init__(self, init_params: Mapping,
                  x_data: Mapping | Sequence[Mapping],
                  y_data: Mapping | Sequence[Mapping],
                  x_shift: Mapping | Sequence[Mapping] = None,
@@ -56,7 +56,6 @@ class FittingRoutine:
         self.init_params = init_params
         if multi_params:
             self._init_params_multi = deepcopy(init_params)
-        self.param_keys = param_keys
         self.x_data_sets = _normalize_data_sets(x_data, "x_data")
         self.y_data_sets = _normalize_data_sets(y_data, "y_data")
         _validate_data_sets(self.x_data_sets, self.y_data_sets)
@@ -153,7 +152,7 @@ class FittingRoutine:
 
     def _calculate_single(self, param_values):
         params = deepcopy(self.init_params)
-        for key, value in zip(self.param_keys, param_values):
+        for key, value in zip(self.update_keys, param_values):
             _update_flat_value(params, key, value)
         cond = self._build_obj(easy_params(params))
         y_fits, y_values = [], []
@@ -200,7 +199,7 @@ class FittingRoutine:
         total_loss = 0.0
         name, y_label_i, y_label_j = _get_label_indices(self.y_data.keys())
         params = deepcopy(self.init_params)
-        for key, value in zip(self.param_keys, param_values):
+        for key, value in zip(self.update_keys, param_values):
             _update_flat_value(params, key, value)
         for i in range(n_data_sets):
             params_data_set = deepcopy(params)

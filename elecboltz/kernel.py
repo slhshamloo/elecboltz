@@ -399,6 +399,7 @@ class CustomKernel(ScatteringKernel):
     
     def decompose(self, band):
         band_decomp = copy(band)
+        band_decomp.surfaces = band.surfaces.copy()
         band_decomp.resolution = self.low_res
         band_decomp.discretize()
         low_to_high = _interpolation_matrix(band.kpoints, band_decomp.kpoints)
@@ -487,6 +488,37 @@ class CustomKernelSumCallable:
         return result
 
 
+class OutOfPlaneImpurityScattering:
+    """Scattering kernel based on forward scattering from
+    out-of-plane charged impurities.
+    
+    .. math::
+        C(k, k') = \\frac{C_ie^{-2d|k-k'|}}{(|k-k'|^2 + q_{\\mathrm{TF}}^2)^2}
+    
+    Parameters
+    ----------
+    C_i
+        The amplitude of the impurity scattering kernel.
+    q_tf
+        The (Thomas-Fermi) screening wavevector (in 1/angstroms).
+    d_i
+        The distance of the impurities from the plane (in angstroms).
+    """
+    def __init__(self, C_i: Real, q_tf: Real, d_i: Real):
+        self.C_i = C_i
+        self.q_tf = q_tf
+        self.d_i = d_i
+
+    def __call__(self, kx: ArrayLike, ky: ArrayLike, kz: ArrayLike,
+                 kx_prime: ArrayLike, ky_prime: ArrayLike,
+                 kz_prime: ArrayLike):
+        diff_x = kx - kx_prime
+        diff_y = ky - ky_prime
+        diff_abs_sq = diff_x**2 + diff_y**2
+        return self.C_i * (np.exp(-2 * self.d_i * np.sqrt(diff_abs_sq))
+                           / (diff_abs_sq + self.q_tf**2)**2)
+
+
 class SpinFluctuationScattering:
     """Scattering kernel based on the spin fluctuations.
     
@@ -513,8 +545,7 @@ class SpinFluctuationScattering:
                  kz_prime: ArrayLike):
         diff_x = np.abs(kx - kx_prime) - self.Q[0]
         diff_y = np.abs(ky - ky_prime) - self.Q[1]
-        diff_z = np.abs(kz - kz_prime) - self.Q[2]
-        diff_abs_sq = diff_x**2 + diff_y**2 + diff_z**2
+        diff_abs_sq = diff_x**2 + diff_y**2
         return self.C_s / (1 + self.xi**2 * diff_abs_sq)
 
 
@@ -894,7 +925,11 @@ def _build_anisotropic_gaussian_kernel(kernel, kernel_params):
 
 
 def _build_misc_kernel(kernel, kernel_params):
-    if kernel == 'spin_fluctuation':
+    if kernel == 'out_of_plane_impurity':
+        return CustomKernel(OutOfPlaneImpurityScattering(
+            kernel_params['C_i'], kernel_params['q_tf'], kernel_params['d_i']),
+            **kernel_params)
+    elif kernel == 'spin_fluctuation':
         return CustomKernel(SpinFluctuationScattering(
             kernel_params['C_s'], kernel_params['xi'], kernel_params['Q']),
             **kernel_params)

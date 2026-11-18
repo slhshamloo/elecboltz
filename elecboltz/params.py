@@ -104,7 +104,7 @@ def easy_params(params: dict) -> dict:
                     Qratio = new_params['scattering_kernel_params'][i]['Qratio']
                     a, b, c = new_params['unit_cell']
                     new_params['scattering_kernel_params'][i]['Q'] = [
-                        Qratio[0] / a, Qratio[1] / b, Qratio[2] / c]
+                        Qratio[0] / a, Qratio[1] / b]
         new_params['scattering_kernel'] = build_kernel(
             new_params['scattering_kernel_names'],
             new_params['scattering_kernel_params'])

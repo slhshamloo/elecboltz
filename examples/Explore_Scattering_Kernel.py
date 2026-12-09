@@ -43,12 +43,16 @@ params = {
     'periodic': 2,
     'domain_size': [1.0, 1.0, 2.0],
     'Bamp': 45,
-    'scattering_kernel_names': ['isotropic', 'hotspot_phi'],
+    'scattering_kernel_names': ['isotropic', 'spin_fluctuation_nematic'],
     'scattering_kernel_params': [
         {'C_0': 2.9},
-        {'phi_h': [0, 90, 180, 270], 'dphi_h': 90,
-         'C_h': 85, 'sigma_h': 0.13},
-        {'rank': 20, 'low_res': 21}],
+        # {'C_f': 1.0, 'sigma_f': 0.3},
+        # {'C_i': 1.0, 'q_tf': 0.5, 'd_i': 0.5},
+        {'C_s': 100.0, 'xi': 30,
+         'a': 3.75, 'b': 3.75, 'Qratio': [np.pi, np.pi],},
+        # {'phi_h': [0, 90, 180, 270], 'dphi_h': 90,
+        #  'C_h': 85, 'sigma_h': 0.13},
+        {'rank': 50, 'low_res': 31}],
 }
 
 label_to_latex = {
@@ -361,7 +365,7 @@ def plot_full_fermi_surface_slices(ax, renderer, params, n_interp=300, res=101,
 
 def plot_fermi_surface_slice(ax, band, kz=0.0, n_interp=300, res=101,
                              **kwargs):
-    kxs, kys = _get_plane_kx_ky(band, kz, n_interp, res)
+    kxs, kys = _get_fermi_surface_slice(band, kz, n_interp, res)
     for kx, ky in zip(kxs, kys):
         ax.plot(kx, ky, **kwargs)
 
@@ -385,10 +389,41 @@ def plot_scattering_heatmap(fig, ax, params, res=101, **kwargs):
 
 def _calc_heatmap(params, res=101):
     phis = np.linspace(-np.pi, np.pi, res)
-    kx, ky = np.cos(phis), np.sin(phis)
-    kz = np.zeros_like(kx)
-    kernel = elecboltz.easy_params(params)['scattering_kernel']
-    if hasattr(kernel, 'eval_basis'):  # explicit basis evaluation
+    easy_params = elecboltz.easy_params(params)
+    kernel = easy_params['scattering_kernel']
+    if isinstance(kernel, elecboltz.kernel.SumKernel):
+        kernel_values = np.zeros((len(phis), len(phis)))
+        if len(kernel.explicit_kernels) > 0:
+            kernel_values += _calc_kernel_values(kernel, easy_params, phis)
+        if kernel.custom_kernel is not None:
+            kernel_values += _calc_kernel_values(
+                kernel.custom_kernel, easy_params, phis)
+        return kernel_values
+    else:
+        return _calc_kernel_values(kernel, easy_params, phis)
+
+
+def _calc_kernel_values(kernel, params, phis):
+    band = elecboltz.BandStructure(**params)
+    band.discretize()
+
+    if isinstance(kernel, elecboltz.kernel.CustomKernel):
+        band_low = copy(band)
+        band_low.resolution = kernel.low_res
+        band_low.discretize()
+        kernel.decompose(band)
+        kernel_values = \
+            kernel.eigenvectors @ kernel.coeffs @ kernel.eigenvectors.T
+        # get points roughly around the kz=0 plane
+        kz_low = band_low.kpoints[:, 2]
+        idx = np.where(np.abs(kz_low) < 1e-3)[0]
+        kx_low, ky_low = band_low.kpoints[idx, 0], band_low.kpoints[idx, 1]
+        kernel_values = kernel_values[np.ix_(idx, idx)]
+        return _interpolate_to_phi(kernel_values, kx_low, ky_low, phis)
+    else:
+        kx, ky = _get_interpolated_kx_ky(
+            band.kpoints[:, 0], band.kpoints[:, 1], phis)
+        kz = np.zeros_like(kx)
         kernel_values = np.zeros((len(phis), len(phis)))
         for i in range(kernel.coeffs.shape[0]):
             basis_vec_i = kernel.eval_basis(i, kx, ky, kz)
@@ -397,38 +432,42 @@ def _calc_heatmap(params, res=101):
                 kernel_values += kernel.coeffs[i, j] * np.outer(
                     basis_vec_i, basis_vec_j)
         return kernel_values
-    else:
-        band = elecboltz.BandStructure(**elecboltz.easy_params(params))
-        band_low = copy(band)
-        band_low.resolution = kernel.params.get('low_res', 21)
-        band.discretize()
-        band_low.discretize()
 
-        kernel.decompose(band)
-        kernel_values = \
-            kernel.eigenvectors @ kernel.coeffs @ kernel.eigenvectors.T
-        return _interpolate_to_phi(
-            kernel_values, band_low.kpoints[:, 0],
-            band_low.kpoints[:, 1], phis)
+
+def _get_interpolated_kx_ky(kx, ky, phi_interp):
+    phi = np.arctan2(kx, ky)
+    idx = np.argsort(phi)
+    phi_fs = phi[idx]
+    kx_fs, ky_fs = kx[idx], ky[idx]
+
+    # avoid floating point precision issues
+    phi_fs = np.round(phi_fs, decimals=8)
+    phi_fs, idx = np.unique(phi_fs, return_index=True)
+    kx_fs, ky_fs = kx_fs[idx], ky_fs[idx]
+
+    r = np.sqrt(kx_fs**2 + ky_fs**2)
+    phi_periodic = np.concatenate([phi_fs - 2*np.pi, phi_fs, phi_fs + 2*np.pi])
+    r_periodic = np.concatenate([r, r, r])
+
+    r_interp = np.interp(phi_interp, phi_periodic, r_periodic)
+    return r_interp * np.cos(phi_interp), r_interp * np.sin(phi_interp)
 
 
 def _interpolate_to_phi(values, kx, ky, phi_interp):
     phi = np.arctan2(ky, kx)
-    phi_grid, phi_prime_grid = np.meshgrid(phi, phi)
-    points = np.column_stack((phi_grid.flatten(), phi_prime_grid.flatten()))
-    values_flat = values.flatten()
+    # avoid floating point precision issues
+    phi = np.round(phi, decimals=8)
+    phi, idx = np.unique(phi, return_index=True)
+    values = values[np.ix_(idx, idx)]
 
-    phi_interp = (phi_interp + np.pi) % (2*np.pi) - np.pi
-    phi_interp_grid, phi_prime_interp_grid = np.meshgrid(
-        phi_interp, phi_interp)
-    interp_points = np.column_stack((phi_interp_grid.flatten(),
-                                     phi_prime_interp_grid.flatten()))
-
-    interp = scipy.interpolate.NearestNDInterpolator(points, values_flat)
-    return interp(interp_points).reshape(len(phi_interp), len(phi_interp))
+    idx = np.argsort(phi)
+    phi = phi[idx]
+    values = values[np.ix_(idx, idx)]
+    interp = scipy.interpolate.RectBivariateSpline(phi, phi, values)
+    return interp(phi_interp, phi_interp)
 
 
-def _get_plane_kx_ky(band, kz, n_interp=300, res=None):
+def _get_fermi_surface_slice(band, kz, n_interp=300, res=None):
     gvec = band.domain_size * np.pi / band.unit_cell
     res = res or band.resolution
     if isinstance(res, (int, float)):
@@ -439,8 +478,8 @@ def _get_plane_kx_ky(band, kz, n_interp=300, res=None):
         band.chemical_potential)
     kx, ky = _get_interpolated_contours_in_order(contours, res, n_interp)
     for i in range(len(kx)):
-        kx[i] = kx[i] * 2 * gvec[0] / res[0] - gvec[0]
-        ky[i] = ky[i] * 2 * gvec[1] / res[1] - gvec[1]
+        kx[i] = kx[i] * 2 * gvec[0] / res[0] - gvec[0] + gvec[0] / res[0]
+        ky[i] = ky[i] * 2 * gvec[1] / res[1] - gvec[1] + gvec[1] / res[1]
     return kx, ky
 
 

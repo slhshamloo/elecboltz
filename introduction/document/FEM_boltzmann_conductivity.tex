@@ -87,7 +87,7 @@ non-Fourier-trasformed fields would produce the former case easily).
 
 This equation can be expressed as
 \begin{equation}
-    \int \dd{\vb{k'}} v(\vb{k}) A(\vb{k}, \vb{k'}) g(\vb{k'}) = h(\vb{k})
+    \int \dd{\vb{k'}} A(\vb{k}, \vb{k'}) g(\vb{k'}) = h(\vb{k})
     \label{eq:integral_equation}
 \end{equation}
 where
@@ -95,14 +95,11 @@ where
     A(\vb{k}, \vb{k'}) = \qty(-\frac{i\omega}{v(\vb{k})} + \frac{1}{v(\vb{k})\tau(\vb{k})}
         - \frac{e\qty(\vu{v}(\vb{k})\cross\vb{B})}{\hbar}\vdot\grad_{\vb{k}})\delta(\vb{k}-\vb{k'})
         - \frac{C(\vb{k},\vb{k'})}{v(\vb{k})}, \label{eq:operator} \\
-    h(\vb{k}) = e\vb{E}\vdot\vb{v}(\vb{k})\pdv{f_0}{\varepsilon}.
+    h(\vb{k}) = e\vb{E}\vdot\vu{v}(\vb{k})\pdv{f_0}{\varepsilon}.
 \end{gather}
-Where $v=\norm{\vb{v}}$ and $\vu{v}=\vb{v}/v$. Separating the velocity magnitude $v(\vb{k})$
-seems like an arbitrary choice here, but it is done with good reason. Later, it will make the
-formula for the conductivity tensor more symmetric and makes the calculation of $A$ a bit more
-streamlined. The solution can be expressed as
+Here, $v=\norm{\vb{v}}$ and $\vu{v}=\vb{v}/v$. The solution can be expressed as
 \begin{equation}
-    g(\vb{k}) = \frac{1}{v(\vb{k})} \int\dd{\vb{k'}} A^{-1}(\vb{k}, \vb{k'}) h(\vb{k'}).
+    g(\vb{k}) = \int\dd{\vb{k'}} A^{-1}(\vb{k}, \vb{k'}) h(\vb{k'}).
 \end{equation}
 So, if we could discretize everything, this would just become a linear system of equations. This is
 the goal of the finite element method (FEM).
@@ -122,11 +119,14 @@ Since there are no currents in equilibrium, we have
 \begin{equation}
     \sigma_{ab} = -\frac{2e}{(2\pi)^d} \int_{\text{BZ}}\dd{\vb{k}} v_a(\vb{k}) \pdv{g(\vb{k})}{E_b}.
 \end{equation}
-plugging in the expression for $g(\vb{k})$,
+where $v_a=\vu{a}\vdot\vb{v}$ is the component of the velocity in the $a$ direction.
+Plugging in the expression for $g(\vb{k})$,
 \begin{equation}
-    \sigma_{ab} = \frac{2e^2}{(2\pi)^d} \int_{\text{BZ}}\dd{\vb{k}} \frac{v_a(\vb{k})}{v(\vb{k})}
-    \int\dd{\vb{k'}} A^{-1}(\vb{k}, \vb{k'}) v_b(\vb{k'})\qty(-\pdv{f_0}{\varepsilon}).
+    \sigma_{ab} = \frac{2e^2}{(2\pi)^d} \int_{\text{BZ}}\dd{\vb{k}} v_a(\vb{k})
+    \int\dd{\vb{k'}} A^{-1}(\vb{k}, \vb{k'}) \hat{v}_b(\vb{k'})\qty(-\pdv{f_0}{\varepsilon}),
 \end{equation}
+where $\hat{v}_b=v_b/v$ is the component of the velocity in the
+$b$ direction, divided by the full magnitude of the velocity.
 As $T\to0$, the Fermi-Dirac distribution becomes a step function, so the term
 $-\pdv*{f_0}{\varepsilon}$ becomes a Dirac delta at the Fermi energy. If we apply the integral over
 the delta function, an extra factor of $(\grad_{k}\varepsilon)^{-1} = (\hbar v)^{-1}$ (the Jacobian)
@@ -136,10 +136,29 @@ is added. In the end, we have
     \hat{v}_a(\vb{k}) A^{-1}(\vb{k}, \vb{k'}) \hat{v}_b(\vb{k'}),
     \label{eq:conductivity}
 \end{equation}
-where FS is the Fermi surface, and $\hat{v}_a=v_a/v$ is the component of the velocity in the
-$a$ direction, divided by the full magnitude of the velocity.
+where FS is the Fermi surface.
 
 \subsection{The Collision Integral}
+\subsubsection{Elastic Scattering Kernel}
+In elastic scattering, where the energy is conserved throughout the scattering process,
+the scattering kernel can be expressed as
+\begin{equation}
+    C(\vb{k}, \vb{k'}) = W(\vb{k}, \vb{k'})\delta(\varepsilon(\vb{k}) - \varepsilon(\vb{k'})).
+\end{equation}
+We call $W(\vb{k}, \vb{k'})$ the \emph{elastic scattering kernel}. When switching from volume
+integrals to surface integrals, the delta function contributes a Jacobian factor of
+$(\grad_{\vb{k'}}\varepsilon)^{-1} = (\hbar v)^{-1}$ (this time, the Jacobian is with respect
+to $\vb{k'}$). So, the in-scattering term becomes
+\begin{equation}
+    \int\dd{\vb{k'}} C(\vb{k}, \vb{k'}) g(\vb{k'}) = \int_{\text{FS}}\dd{\vb{k'}}
+    \frac{W(\vb{k}, \vb{k'})}{\hbar v(\vb{k'})} g(\vb{k'}),
+\end{equation}
+and the differential operator $A(\vb{k}, \vb{k'})$ becomes
+\begin{equation}
+    A(\vb{k}, \vb{k'}) = \qty(-\frac{i\omega}{v(\vb{k})} + \frac{1}{v(\vb{k})\tau(\vb{k})}
+        - \frac{e\qty(\vu{v}(\vb{k})\cross\vb{B})}{\hbar}\vdot\grad_{\vb{k}})\delta(\vb{k}-\vb{k'})
+        - \frac{W(\vb{k},\vb{k'})}{\hbar v(\vb{k}) v(\vb{k'})}.
+\end{equation}
 \subsubsection{The Relaxation Time Approximation (RTA)}
 \sloppy{The in-scattering term of the collision integral
 \begin{equation}
@@ -164,9 +183,16 @@ balance}, meaning that $f_0$ is in equilibrium. Mathematically, it can be expres
     I[f_0] = 0 \implies \int\dd{\vb{k'}} C(\vb{k}, \vb{k'}) f_0(\vb{k'})
     = \int\dd{\vb{k'}} C(\vb{k'}, \vb{k}) f_0(\vb{k}).
 \end{equation}
-This will be later used to impose constraints on the scattering kernel. Note that detailed balance
-only ensures that $f_0$ is the equilibrium distribution, and it has nothing to do with
-charge conservation.
+In the case of elastic scattering,
+\begin{equation}
+    \int\dd{\vb{k'}} W(\vb{k}, \vb{k'})\delta(\varepsilon(\vb{k}) - \varepsilon(\vb{k'})) f_0(\varepsilon(\vb{k'}))
+    = \int\dd{\vb{k'}} W(\vb{k'}, \vb{k})\delta(\varepsilon(\vb{k'}) - \varepsilon(\vb{k})) f_0(\varepsilon(\vb{k})).
+\end{equation}
+Looking at both sides, we can see that the only condition needed for equality is
+\begin{equation}
+    W(\vb{k}, \vb{k'}) = W(\vb{k'}, \vb{k}).
+\end{equation}
+So, the elastic scattering kernel must always be symmetric.
 
 \subsubsection{Charge Conservation}
 Charge conservation can be expressed as
@@ -250,7 +276,7 @@ For the integrals, we have
 \end{equation}
 To make it simpler, we can define the symbol
 \begin{equation}
-    A_{ij} \equiv \sum_k M_{ik} A^k_j
+    A_{ij} \equiv \sum_k M_{ik} A^k_j,
     \label{eq:lowering_matrix}
 \end{equation}
 so that
@@ -399,6 +425,18 @@ Let us define the tensor $\Xi_{ijmn}$ and the matrix $s^{mn}$, such that
 \end{empheq}
 So, for any given basis, we have to calculate the $\Xi_{ijmn}$ tensor and the $s^{mn}$ matrix
 is given from the scattering kernel.
+
+Note that, in elastic scattering,
+\begin{align}
+    S_{ij} &= -\sum_{mn} \int_{\text{FS}} \dd{\vb{k}} \int_{\text{FS}} \dd{\vb{k'}} \phi_i(\vb{k})
+        \phi_m(\vb{k}) \frac{W_{mn}}{\hbar v(\vb{k})v(\vb{k'})}\phi_j(\vb{k'}) \\
+    &= -\sum_{mn} \int_{\text{FS}} \dd{\vb{k}} \int_{\text{FS}} \dd{\vb{k'}} \phi_i(\vb{k})\phi_m(\vb{k})
+        \frac{W_{mn}}{\hbar v_m v_n}\phi_n(\vb{k'})\phi_j(\vb{k'}),
+\end{align}
+therefore,
+\begin{equation}
+    s^{mn} = -\frac{W_{mn}}{\hbar v_m v_n}.
+\end{equation}
 
 \subsection{Piecewise Linear Basis for 2D Fermi Surfaces}
 The 2D case is a bit simpler and can help you gain a better understanding before moving to the
@@ -705,16 +743,6 @@ where $\psi_a$ and $\psi_b$ are basis functions based on the symmetries of the s
 example, for a system with translational and rotational invariance, one can use spherical
 harmonics as the basis functions.
 
-Before going further, note that due to detailed balance, over a single Fermi surface (i.e. no
-inelastic scattering), we have
-\begin{equation}
-    C(\vb{k}, \vb{k'}) = C(\vb{k'}, \vb{k}).
-\end{equation}
-Which, together with the reality of the scattering kernel, imposes
-\begin{equation}
-    \tilde{C}_{ab} = \tilde{C}_{ba}^*.
-\end{equation}
-
 Mathematically, the scattering kernel $C(\vb{k}, \vb{k'})$ can be any arbitrary function (that also
 satisfies the detailed balance condition). However, without any other constraints, it creates a
 global interaction between the states, which kills the performance. The other operators only involve
@@ -808,18 +836,19 @@ multiple integrals over different elements. So, the equation becomes
     \sum_j\frac{1}{\tau_j}\phi_j(\vb{k}) =
     \sum_{i,j} \int\dd{\vb{k'}} C_{ij} \phi_i(\vb{k'})\phi_j(\vb{k})
 \end{equation}
-For the 3D case with triangular elements, this means
+For the elastic 3D case with triangular elements, this means
 \begin{equation}
-    \frac{1}{\tau_j} = \sum_{i}C_{ij} \int_{T_i} \dd{x}\dd{y} (1-x-y)
-    = \sum_{i}\frac{C_{ij}\alpha_i}{6}.
+    \frac{1}{\tau_j} = \sum_{i}\frac{W_{ij}}{\hbar v_i} \int_{T_i} \dd{x}\dd{y} (1-x-y)
+    = \sum_{i}\frac{W_{ij}\alpha_i}{6v_i}.
     \label{eq:tau_kernel_fem}
 \end{equation}
 The problem with this approach is that the approximation is too rough. This is equivalent to
 assuming the kernel is constant over each element. A more accurate approach would be to do a more
 sophisticated numerical integral of the kernel over each element (e.g., Gaussian quadrature).
-In the 3D case, this gives
+In the elastic 3D case, this gives
 \begin{equation}
-    \frac{1}{\tau_j} = \sum_{i}\int_{T_i} \dd{x}\dd{y} C(\vb{k}(x,y), \vb{k}_j).
+    \frac{1}{\tau_j} = \sum_{i}\int_{T_i} \dd{x}\dd{y}
+    \frac{W(\vb{k}(x,y), \vb{k}_j)}{\hbar v(\vb{k}(x,y))}.
 \end{equation}
 This is more accurate, but very computationally expensive. There are as many integrals to do
 as the number of triangles, for \emph{each} point on the Fermi surface.
@@ -835,9 +864,10 @@ In the symmetry basis, the (out-)scattering rate is given by
 \end{empheq}
 Note that functions can also be expanded in terms of the complex conjugation of the
 basis functions. Assuming the reality condition $\tau^*(\vb{k}) = \tau(\vb{k})$ (which is satisfied
-by the Hermicitiy of $\tilde{C}_{ab}$), this gives
+by the Hermicitiy of $\tilde{C}_{ab}$ in the elastic case), this gives
 \begin{equation}
-    \frac{1}{\tilde{\tau_b}} = \sum_a \int\dd{\vb{k}} \tilde{C}_{ab}^* \psi_a^*(\vb{k}).
+    \frac{1}{\tilde{\tau_b}} = \sum_a \int\dd{\vb{k}} \tilde{C}_{ab}^* \psi_a^*(\vb{k})
+    = \sum_a \int\dd{\vb{k}} \frac{\tilde{W}_{ab}^*}{\hbar v(\vb{k})}\psi^*(\vb{k}).
 \end{equation}
 This gives us $N_{\text{sym}}\times N_{\text{elements}}$ integrals to compute. If $N_{\text{sym}}$
 is small (as it should be), this is much more efficient than the $\mathcal{O}(N^2)$ integrals we had
@@ -906,7 +936,7 @@ also use any other arbitrary functions as the basis. The only contraints are
     \item $C(\vb{k}, \vb{k'}) > 0$ everywhere, because it is representing the rate of
         transition between states. A negative value would be inconsistent with the definition.
     \item Keeping detailed balance. For elastic scattering this means
-        $C(\vb{k}, \vb{k'}) = C(\vb{k'}, \vb{k})$.
+        $W(\vb{k}, \vb{k'}) = W(\vb{k'}, \vb{k})$.
 \end{enumerate}
 This lets us construct the basis by hand to follow a certain shape.
 

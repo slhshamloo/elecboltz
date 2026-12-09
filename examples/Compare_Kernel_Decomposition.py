@@ -85,10 +85,20 @@ def calc_kernel_values_gaussian(
 
 
 def calc_kernel_values_spinfluctuation(
-        C_s=1, xi=1, rank=20, low_res=31, n_interp=201):
+        C_s=1, xi=1, Qratio=[np.pi, np.pi], rank=20, low_res=31, n_interp=201):
     params['scattering_kernel_names'] = ['spin_fluctuation']
     params['scattering_kernel_params'] = [
-        {'C_s': C_s, 'xi': xi, 'Qratio': [np.pi, np.pi, 0]},
+        {'C_s': C_s, 'xi': xi, 'Qratio': Qratio},
+        {'rank': rank, 'low_res': low_res}]
+    kernel = elecboltz.easy_params(params)['scattering_kernel']
+    return calc_kernel_values(kernel, low_res=low_res, n_interp=n_interp)
+
+
+def calc_kernel_values_impurity(
+        C_i=1.0, q_tf=1.0, d_i=1.0, rank=20, low_res=31, n_interp=201):
+    params['scattering_kernel_names'] = ['out_of_plane_impurity']
+    params['scattering_kernel_params'] = [
+        {'C_i': C_i, 'q_tf': q_tf, 'd_i': d_i},
         {'rank': rank, 'low_res': low_res}]
     kernel = elecboltz.easy_params(params)['scattering_kernel']
     return calc_kernel_values(kernel, low_res=low_res, n_interp=n_interp)
@@ -134,7 +144,7 @@ def plot_comparison(kernel_values, kernel_decomposed,
     axs[0].set_yticks([-180, -90, 0, 90, 180])
     axs[1].set_yticks([-180, -90, 0, 90, 180])
 
-    fig.tight_layout(pad=0.3)
+    fig.tight_layout(pad=0.6)
     return fig, axs
 
 
@@ -194,9 +204,9 @@ def compare_decomposition_anisotropic(
 
 
 def compare_decomposition_spinfluctuation(
-        C_s=1, xi=1, low_res=31, rank=20, n_interp=201):
+        C_s=1, xi=1, Qratio=[np.pi, np.pi], low_res=31, rank=20, n_interp=201):
     kernel_values, kernel_decomposed = calc_kernel_values_spinfluctuation(
-        C_s=C_s, xi=xi, low_res=low_res, rank=rank, n_interp=n_interp)
+        C_s=C_s, xi=xi, Qratio=Qratio, low_res=low_res, rank=rank, n_interp=n_interp)
     fig, _ = plot_comparison(
         kernel_values, kernel_decomposed,
         title="$C(\\mathbf{k}, \\mathbf{k}') = "
@@ -206,6 +216,25 @@ def compare_decomposition_spinfluctuation(
     fig.savefig(os.path.dirname(os.path.relpath(__file__))
                 + "/Kernel/Decomposition Comparison/"
                 + f"NdLSCO_Cs={C_s}_xi={xi}_rank={rank}.pdf",
+                bbox_inches='tight')
+    plt.show()
+
+
+def compare_decomposition_impurity(C_i=1.0, q_tf=1.0, d_i=1.0, rank=20,
+                                   low_res=31, n_interp=201):
+    kernel_values, kernel_decomposed = calc_kernel_values_impurity(
+        C_i=C_i, q_tf=q_tf, d_i=d_i, rank=rank, low_res=low_res, n_interp=n_interp)
+    fig, _ = plot_comparison(
+        kernel_values, kernel_decomposed,
+        title="$C(\\mathbf{k}, \\mathbf{k}') = "
+              "\\frac{C_i e^{-|\\mathbf{k}-\\mathbf{k}'|d_i}}"
+              "{(q_{TF}^2 + |\\mathbf{k}-\\mathbf{k}'|^2)^{3/2}}$, "
+              f"$C_i = {C_i}$, $q_{{TF}} = {q_tf}$, $d_i = {d_i}$, "
+              f"$\\mathrm{{rank}} = {rank}$",
+        figsize=(10.0, 4.5))
+    fig.savefig(os.path.dirname(os.path.relpath(__file__))
+                + "/Kernel/Decomposition Comparison/"
+                + f"NdLSCO_Ci={C_i}_qTF={q_tf}_di={d_i}_rank={rank}.pdf",
                 bbox_inches='tight')
     plt.show()
 
@@ -244,4 +273,6 @@ def _interpolate_to_phi(values, kx, ky, phi_interp):
 
 
 if __name__ == "__main__":
-    compare_decomposition_spinfluctuation(C_s=1, xi=10, rank=70, n_interp=201)
+    compare_decomposition_spinfluctuation(
+        C_s=1.0, xi=10, Qratio=[np.pi-1.0, np.pi-1.0], rank=50, low_res=31)
+    # compare_decomposition_impurity(C_i=1.0, q_tf=0.5, d_i=0.5, rank=50)

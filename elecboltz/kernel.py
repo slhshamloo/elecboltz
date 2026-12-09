@@ -548,6 +548,38 @@ class SpinFluctuationScattering:
         diff_abs_sq = diff_x**2 + diff_y**2
         return self.C_s / (1 + self.xi**2 * diff_abs_sq)
 
+class SpinFluctuationNematicScattering:
+    """Scattering kernel based on the spin fluctuations.
+    
+    .. math::
+        C(k, k') = (\\cos(ak_x)-\\cos(bk_y))^2
+            (\\cos(ak'_x)-\\cos(bk'_y))^2 C_{\\mathrm{sf}}(k, k')
+    
+    Parameters
+    ----------
+    C_s
+        The amplitude of the spin fluctuation kernel.
+    xi
+        The correlation length of the spin fluctuations (in angstroms).
+    Q
+        The wavevector of the spin fluctuations, in units of 1/angstrom.
+    a
+        The coefficient for the anisotropic term in the kernel function.
+    b
+        The coefficient for the anisotropic term in the kernel function.
+    """
+    def __init__(self, C_s: Real, xi: Real, Q: Sequence[Real], a, b):
+        self.Csf = SpinFluctuationScattering(C_s, xi, Q)
+        self.a = a
+        self.b = b
+
+    def __call__(self, kx: ArrayLike, ky: ArrayLike, kz: ArrayLike,
+                 kx_prime: ArrayLike, ky_prime: ArrayLike,
+                 kz_prime: ArrayLike):
+        factor = ((np.cos(self.a * kx) - np.cos(self.b * ky))
+                  * (np.cos(self.a * kx_prime) - np.cos(self.b * ky_prime)))
+        return factor**2 * self.Csf(kx, ky, kz, kx_prime, ky_prime, kz_prime)
+
 
 class AzimuthalKernelFunction:
     """Scattering kernel that is a function of the angle of the
@@ -933,6 +965,10 @@ def _build_misc_kernel(kernel, kernel_params):
         return CustomKernel(SpinFluctuationScattering(
             kernel_params['C_s'], kernel_params['xi'], kernel_params['Q']),
             **kernel_params)
+    elif kernel == 'spin_fluctuation_nematic':
+        return CustomKernel(SpinFluctuationNematicScattering(
+            kernel_params['C_s'], kernel_params['xi'], kernel_params['Q'],
+            kernel_params['a'], kernel_params['b']), **kernel_params)
     return None
 
 

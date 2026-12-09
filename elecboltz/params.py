@@ -99,7 +99,7 @@ def easy_params(params: dict) -> dict:
         if 'scattering_kernel_names' not in params:
             new_params['scattering_kernel_names'] = ['isotropic']
         for i, name in enumerate(new_params['scattering_kernel_names']):
-            if name == 'spin_fluctuation':
+            if name == 'spin_fluctuation' or name == 'spin_fluctuation_nematic':
                 if 'Qratio' in new_params['scattering_kernel_params'][i]:
                     Qratio = new_params['scattering_kernel_params'][i]['Qratio']
                     a, b, c = new_params['unit_cell']

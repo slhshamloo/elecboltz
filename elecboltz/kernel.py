@@ -86,13 +86,13 @@ class IsotropicKernel(ScatteringKernel):
 
     Parameters
     ----------
-    C
+    W
         The value of the kernel function at all wavevectors. Should be in
         units of angstrom^2 THz.
     """
-    def __init__(self, C: Real):
-        self.C = C
-        self.coeffs = np.array([[C]])
+    def __init__(self, W: Real):
+        self.W = W
+        self.coeffs = np.array([[W]])
 
     def eval_basis(self, index: int, kx: ArrayLike, ky: ArrayLike,
                    kz: ArrayLike):
@@ -248,7 +248,7 @@ class AzimuthalHotspotKernel(ScatteringKernel):
     the x-y plane with "hotspot" pairs.
 
     .. math::
-        C(\\phi, \\phi') = C_h\sum_i \\mathrm{exp}\\left(
+        W(\\phi, \\phi') = W_h\sum_i \\mathrm{exp}\\left(
         -\\frac{(\phi-\phi_{hi})^2}{2\\sigma_h^2}\\right)
         \\mathrm{exp}\\left(-\\frac{(\phi-\phi'_{hi})^2}
         {2\\sigma_h^2}\\right)
@@ -266,7 +266,7 @@ class AzimuthalHotspotKernel(ScatteringKernel):
         converted to radians internally. Only pairs of hotspots with
         this particular connecting angle will contribute to the
         scattering kernel.
-    C_h
+    W_h
         The amplitude of each Gaussian pair in the scattering kernel.
         In units of angstrom^2 THz.
     sigma_h
@@ -276,11 +276,11 @@ class AzimuthalHotspotKernel(ScatteringKernel):
         connected by the given connecting angle. This is in absolute
         terms, in radians.
     """
-    def __init__(self, phi_h: Sequence[Real], dphi_h: Real, C_h: Real,
+    def __init__(self, phi_h: Sequence[Real], dphi_h: Real, W_h: Real,
                  sigma_h: Sequence[Real], tol: Real = 1e-5):
         self.phi_h = np.radians(np.array(phi_h))
         self.dphi_h = np.radians(dphi_h)
-        self.C_h = C_h
+        self.W_h = W_h
         self.sigma_h = sigma_h
         self.tol = tol
         self.build_coeffs()
@@ -291,8 +291,8 @@ class AzimuthalHotspotKernel(ScatteringKernel):
             for j in range(i, len(self.phi_h)):
                 phi_diff = _make_angle_periodic(self.phi_h[i] - self.phi_h[j])
                 if abs(abs(phi_diff) - self.dphi_h) < self.tol:
-                    self.coeffs[i, j] = self.C_h
-                    self.coeffs[j, i] = self.C_h
+                    self.coeffs[i, j] = self.W_h
+                    self.coeffs[j, i] = self.W_h
 
     def eval_basis(self, index: int, kx: ArrayLike, ky: ArrayLike,
                    kz: ArrayLike):
@@ -309,7 +309,7 @@ class Quasi2DHotspotKernel(ScatteringKernel):
     z-direction.
 
     .. math::
-        C(\\phi, \\phi') = C_h \\mathrm{exp}\\left(
+        W(\\phi, \\phi') = W_h \\mathrm{exp}\\left(
         \\frac{k_z^2}{2\\sigma_z^2}\\right)
         \\sum_i \\mathrm{exp}\\left(
         -\\frac{(\phi-\phi_{hi})^2}{2\\sigma_phi^2}\\right)
@@ -329,7 +329,7 @@ class Quasi2DHotspotKernel(ScatteringKernel):
         converted to radians internally. Only pairs of hotspots with
         this particular connecting angle will contribute to the
         scattering kernel.
-    C_h
+    W_h
         The amplitude of each Gaussian pair in the scattering kernel.
         In units of angstrom^2 THz.
     sigma_phi
@@ -341,12 +341,12 @@ class Quasi2DHotspotKernel(ScatteringKernel):
         connected by the given connecting angle. This is in absolute
         terms, in radians.
     """
-    def __init__(self, phi_h: Sequence[Real], dphi_h: Real, C_h: Real,
+    def __init__(self, phi_h: Sequence[Real], dphi_h: Real, W_h: Real,
                  sigma_phi: Sequence[Real], sigma_z: Real,
                  tol: Real = 1e-5):
             self.phi_h = np.radians(np.array(phi_h))
             self.dphi_h = np.radians(dphi_h)
-            self.C_h = C_h
+            self.W_h = W_h
             self.sigma_phi = sigma_phi
             self.sigma_z = sigma_z
             self.tol = tol
@@ -358,8 +358,8 @@ class Quasi2DHotspotKernel(ScatteringKernel):
             for j in range(i, len(self.phi_h)):
                 phi_diff = _make_angle_periodic(self.phi_h[i] - self.phi_h[j])
                 if abs(abs(phi_diff) - self.dphi_h) < self.tol:
-                    self.coeffs[i, j] = self.C_h
-                    self.coeffs[j, i] = self.C_h
+                    self.coeffs[i, j] = self.W_h
+                    self.coeffs[j, i] = self.W_h
 
     def eval_basis(self, index: int, kx: ArrayLike, ky: ArrayLike,
                    kz: ArrayLike):
@@ -379,8 +379,8 @@ class CustomKernel(ScatteringKernel):
     kernel_func:
         Takes in wavevector components (kx, ky, kz, kx', ky', kz')
         and returns the value of the kernel function at that wavevector.
-        The output should be in units of angstrom^2 THz. The wavevector
-        components have units of 1/angstrom.
+        The output should be in units of eV angstrom^3 THz. The
+        wavevector components have units of 1/angstrom.
     rank:
         The number of eigenvalue and eigenvector pairs
         to keep when decomposing the kernel function into basis
@@ -493,19 +493,19 @@ class OutOfPlaneImpurityScattering:
     out-of-plane charged impurities.
     
     .. math::
-        C(k, k') = \\frac{C_ie^{-2d|k-k'|}}{(|k-k'|^2 + q_{\\mathrm{TF}}^2)^2}
+        W(k, k') = \\frac{W_ie^{-2d|k-k'|}}{(|k-k'|^2 + q_{\\mathrm{TF}}^2)^2}
     
     Parameters
     ----------
-    C_i
+    W_i
         The amplitude of the impurity scattering kernel.
     q_tf
         The (Thomas-Fermi) screening wavevector (in 1/angstroms).
     d_i
         The distance of the impurities from the plane (in angstroms).
     """
-    def __init__(self, C_i: Real, q_tf: Real, d_i: Real):
-        self.C_i = C_i
+    def __init__(self, W_i: Real, q_tf: Real, d_i: Real):
+        self.W_i = W_i
         self.q_tf = q_tf
         self.d_i = d_i
 
@@ -515,7 +515,7 @@ class OutOfPlaneImpurityScattering:
         diff_x = kx - kx_prime
         diff_y = ky - ky_prime
         diff_abs_sq = diff_x**2 + diff_y**2
-        return self.C_i * (np.exp(-2 * self.d_i * np.sqrt(diff_abs_sq))
+        return self.W_i * (np.exp(-2 * self.d_i * np.sqrt(diff_abs_sq))
                            / (diff_abs_sq + self.q_tf**2)**2)
 
 
@@ -523,20 +523,20 @@ class SpinFluctuationScattering:
     """Scattering kernel based on the spin fluctuations.
     
     .. math::
-        C(k, k') = \\frac{C_s}{1
+        W(k, k') = \\frac{W_s}{1
         + \\xi^2|\\mathbf{k}-\\mathbf{k'}-\\mathbf{Q}|^2}
     
     Parameters
     ----------
-    C_s
+    W_s
         The amplitude of the spin fluctuation kernel.
     xi
         The correlation length of the spin fluctuations (in angstroms).
     Q
         The wavevector of the spin fluctuations, in units of 1/angstrom.
     """
-    def __init__(self, C_s: Real, xi: Real, Q: Sequence[Real]):
-        self.C_s = C_s
+    def __init__(self, W_s: Real, xi: Real, Q: Sequence[Real]):
+        self.W_s = W_s
         self.xi = xi
         self.Q = np.array(Q)
 
@@ -546,18 +546,18 @@ class SpinFluctuationScattering:
         diff_x = np.abs(kx - kx_prime) - self.Q[0]
         diff_y = np.abs(ky - ky_prime) - self.Q[1]
         diff_abs_sq = diff_x**2 + diff_y**2
-        return self.C_s / (1 + self.xi**2 * diff_abs_sq)
+        return self.W_s / (1 + self.xi**2 * diff_abs_sq)
 
 class SpinFluctuationNematicScattering:
     """Scattering kernel based on the spin fluctuations.
     
     .. math::
-        C(k, k') = (\\cos(ak_x)-\\cos(bk_y))^2
-            (\\cos(ak'_x)-\\cos(bk'_y))^2 C_{\\mathrm{sf}}(k, k')
+        W(k, k') = (\\cos(ak_x)-\\cos(bk_y))^2
+            (\\cos(ak'_x)-\\cos(bk'_y))^2 W_{\\mathrm{sf}}(k, k')
     
     Parameters
     ----------
-    C_s
+    W_s
         The amplitude of the spin fluctuation kernel.
     xi
         The correlation length of the spin fluctuations (in angstroms).
@@ -568,8 +568,8 @@ class SpinFluctuationNematicScattering:
     b
         The coefficient for the anisotropic term in the kernel function.
     """
-    def __init__(self, C_s: Real, xi: Real, Q: Sequence[Real], a, b):
-        self.Csf = SpinFluctuationScattering(C_s, xi, Q)
+    def __init__(self, W_s: Real, xi: Real, Q: Sequence[Real], a, b):
+        self.Wsf = SpinFluctuationScattering(W_s, xi, Q)
         self.a = a
         self.b = b
 
@@ -578,7 +578,7 @@ class SpinFluctuationNematicScattering:
                  kz_prime: ArrayLike):
         factor = ((np.cos(self.a * kx) - np.cos(self.b * ky))
                   * (np.cos(self.a * kx_prime) - np.cos(self.b * ky_prime)))
-        return factor**2 * self.Csf(kx, ky, kz, kx_prime, ky_prime, kz_prime)
+        return factor**2 * self.Wsf(kx, ky, kz, kx_prime, ky_prime, kz_prime)
 
 
 class AzimuthalKernelFunction:
@@ -586,16 +586,16 @@ class AzimuthalKernelFunction:
     wavevector in the x-y plane, but not the magnitude.
 
     .. math::
-        C(\\phi, \\phi') = C_1\\left|\\mathrm{cos}\\left(m
+        W(\\phi, \\phi') = W_1\\left|\\mathrm{cos}\\left(m
         \\left[\\frac{\\phi+\\phi'}{2}-\\phi_c\\right]\\right)
         \\right|^{\\nu_c}
     
-    Call the object like ``C(kx, ky, kz, kx_prime, ky_prime, kz_prime)``
+    Call the object like ``W(kx, ky, kz, kx_prime, ky_prime, kz_prime)``
     to evaluate the kernel function at the given wavevectors.
 
     Parameters
     ----------
-    C_1
+    W_1
         The coefficient for the anisotropic term in the kernel function.
     m
         Sets the symmetry of the anisotropy over the angle in the x-y
@@ -605,9 +605,9 @@ class AzimuthalKernelFunction:
     phi_0
         The phase shift of the anisotropy in the kernel function.
     """
-    def __init__(self, C_1: Real, m: int = 1, nu: Real = 1.0,
+    def __init__(self, W_1: Real, m: int = 1, nu: Real = 1.0,
                  phi_0: Real = 0.0):
-        self.C_1 = C_1
+        self.W_1 = W_1
         self.m = m
         self.nu = nu
         self.phi_0_rad = np.radians(phi_0)
@@ -620,7 +620,7 @@ class AzimuthalKernelFunction:
         phi_mean = (phi+phi_prime) / 2
         # keep the angle between -pi and pi
         phi_mean = _make_angle_periodic(phi_mean)
-        return self.C_1 * np.abs(
+        return self.W_1 * np.abs(
             np.cos(self.m*phi_mean - self.phi_0_rad))**self.nu
 
 
@@ -629,18 +629,18 @@ class GaussianScattering:
     wavevectors of the incoming and outgoing states.
 
     .. math::
-        C(k, k') = C \\mathrm{exp}(
+        W(k, k') = W \\mathrm{exp}(
         -(|\\mathbf{k}\\pm \\mathbf{k'}|-\\delta)^2/2\\sigma^2)
 
-    Call the object like ``C(kx, ky, kz, kx_prime, ky_prime, kz_prime)``
+    Call the object like ``W(kx, ky, kz, kx_prime, ky_prime, kz_prime)``
     to evaluate the kernel function at the given wavevectors.
 
     Parameters
     ----------
-    C
-        The amplitude of the Gaussian.
+    W
+        The amplitude of the Gaussian, in units of eV angstrom^3 THz.
     sigma
-        The width of the Gaussian (in angstroms).
+        The width of the Gaussian (in inverse angstroms).
     backward
         Whether the Gaussian is a function of ``|k+k'|`` (backward scattering)
         or ``|k-k'|`` (forward scattering). Default is False, which corresponds
@@ -651,9 +651,9 @@ class GaussianScattering:
         as forward scattering (delta = 0) or backward scattering (delta
         = ``2|k|``).
     """
-    def __init__(self, C: Real, sigma: Real, delta: Real = 0.0,
+    def __init__(self, W: Real, sigma: Real, delta: Real = 0.0,
                  backward: bool = False):
-        self.C = C
+        self.W = W
         self.sigma = sigma
         self.delta = delta
         self.backward = backward
@@ -667,7 +667,7 @@ class GaussianScattering:
         diff_z = kz - sign * kz_prime
         diff_abs = np.sqrt(diff_x**2 + diff_y**2 + diff_z**2)
 
-        return self.C * np.exp(-(diff_abs-self.delta)**2 / (2*self.sigma**2))
+        return self.W * np.exp(-(diff_abs-self.delta)**2 / (2*self.sigma**2))
 
 
 class AnisotropicGaussianScattering:
@@ -676,7 +676,7 @@ class AnisotropicGaussianScattering:
     the x-y plane, with anisotropic parameters.
 
     .. math::
-        C(\\phi, \\phi') = \\left(C_0 + C_1 \\left|\\mathrm{cos}\\left(m
+        W(\\phi, \\phi') = \\left(W_0 + W_1 \\left|\\mathrm{cos}\\left(m
         \\left[\\frac{\\phi+\\phi'}{2}-\\phi_c\\right]\\right)
         \\right|^{\\nu_c}\\right)\\mathrm{exp}\\left(
         -\\frac{(|\\phi-\\phi'|-\\delta)^2}{2\\left(
@@ -684,14 +684,14 @@ class AnisotropicGaussianScattering:
         m\\left[\\frac{\\phi+\\phi'}{2}-\\phi_s\\right]\\right)
         \\right|^{\\nu_s}\\right)^2}\\right)
 
-    Call the object like ``C(kx, ky, kz, kx_prime, ky_prime, kz_prime)``
+    Call the object like ``W(kx, ky, kz, kx_prime, ky_prime, kz_prime)``
     to evaluate the kernel function at the given wavevectors.
 
     Parameters
     ----------
-    C_0
+    W_0
         The constant term in the amplitude of the Gaussian.
-    C_1
+    W_1
         The coefficient for the anisotropic term in the amplitude of the
         Gaussian.
     sigma_0
@@ -720,12 +720,12 @@ class AnisotropicGaussianScattering:
         difference, such as forward scattering (``delta=0``) or
         backward scattering (``delta=180``).
     """
-    def __init__(self, C_0: Real, C_1: Real, sigma_0: Real, sigma_1: Real,
+    def __init__(self, W_0: Real, W_1: Real, sigma_0: Real, sigma_1: Real,
                  m: int = 1, nu_c: Real = 1.0, nu_s: Real = 1.0,
                  phi_c: Real = 0.0, phi_s: Real = 0.0,
                  delta: Real = 0.0):
-        self.C_0 = C_0
-        self.C_1 = C_1
+        self.W_0 = W_0
+        self.W_1 = W_1
         self.sigma_0 = sigma_0
         self.sigma_1 = sigma_1
         self.m = m
@@ -745,7 +745,7 @@ class AnisotropicGaussianScattering:
         phi_mean = _make_angle_periodic(phi_mean)
         phi_diff = _make_angle_periodic(phi_diff)
 
-        amplitude = self.C_0 + self.C_1 * np.abs(np.cos(
+        amplitude = self.W_0 + self.W_1 * np.abs(np.cos(
             self.m * (phi_mean-self.phi_c_rad))) ** self.nu_c
         width = self.sigma_0 + self.sigma_1 * np.abs(np.cos(
             self.m * (phi_mean-self.phi_s_rad))) ** self.nu_s
@@ -797,47 +797,47 @@ def build_kernel(kernel, kernel_params):
         Kernels without explicit basis functions include:
 
         * | ``'isotropic'``: Isotropic scattering, where the kernel is
-          | just a constant value ``'C_0'`` at all wavevectors.
+          | just a constant value ``'W_0'`` at all wavevectors.
         * | ``'spin_fluctuation'``: See
           | `elecboltz.kernel.SpinFluctuationKernel` for details.
         * | ``'azimuthal'``: A kernel that is a function of the angle
           | of the wavevector in the x-y plane, but not the magnitude.
           | The function has the form
-          | :math:`C(\\phi, \\phi') = C_1|\\mathrm{cos}(m[\\frac{\\phi+\\phi'}{2}-\\phi])|^\\nu`.
-          | The kernel parameters are ``'C_1'`` (the aplitude),
+          | :math:`W(\\phi, \\phi') = W_1|\\mathrm{cos}(m[\\frac{\\phi+\\phi'}{2}-\\phi])|^\\nu`.
+          | The kernel parameters are ``'W_1'`` (the aplitude),
           | ``'m'`` (the symmetry), ``'nu'`` (the sharpness of the
           | anisotropy), and ``'phi'`` (the angle at which the
           | anisotropy peaks, in degrees).
         * | ``'forward'``: Forward scattering expressed as a Gaussian
-          | :math:`C_f \\mathrm{exp}(-|k-k'|^2/2\\sigma_f^2)`. The
-          | kernel parameters are ``'C_f'``, which sets the amplitude,
+          | :math:`W_f \\mathrm{exp}(-|k-k'|^2/2\\sigma_f^2)`. The
+          | kernel parameters are ``'W_f'``, which sets the amplitude,
           | and ``'sigma_f'``, which sets the width.
         * | ``'backward'``: Backward scattering expressed as a Gaussian
-          | :math:`C_b \\mathrm{exp}(-|k+k'|^2/2\\sigma_b^2)`. The
-          | kernel parameters are ``'C_b'``, which sets the amplitude,
+          | :math:`W_b \\mathrm{exp}(-|k+k'|^2/2\\sigma_b^2)`. The
+          | kernel parameters are ``'W_b'``, which sets the amplitude,
           | and ``'sigma_b'``, which sets the width.
         * | ``'forward_phi'``: Like ``'forward'``, but the Gaussian is
           | in the angle of the wavevector in the x-y plane instead of
           | the full wavevector. So,
-          | :math:`C_f \\mathrm{exp}(-|\\phi-\\phi'|^2/(2\\sigma_f^2))`.
+          | :math:`W_f \\mathrm{exp}(-|\\phi-\\phi'|^2/(2\\sigma_f^2))`.
         * | ``'backward_phi'``: Like ``'backward'``, but the Gaussian
           | is in the angle of the wavevector in the x-y plane instead
           | of the full wavevector. So,
-          | :math:`C_b \\mathrm{exp}(-|\\phi+\\phi'|^2/(2\\sigma_b^2))`.
+          | :math:`W_b \\mathrm{exp}(-|\\phi+\\phi'|^2/(2\\sigma_b^2))`.
         * | ``'forward_anisotropic'``: Like ``'forward_phi'``, but with
           | anisotropic parameters for the Gaussian. This means,
-          | :math:`C_f = C_{f0} + C_{f1}|\\mathrm{cos}(m[(\\phi+\\phi')/2-\\phi_{fc}])|^{\\nu_{fc}}` and
+          | :math:`W_f = W_{f0} + W_{f1}|\\mathrm{cos}(m[(\\phi+\\phi')/2-\\phi_{fc}])|^{\\nu_{fc}}` and
           | :math:`\\sigma_f=\\sigma_{f0}+\\sigma_{f1}\\left|\\mathrm{cos}(m[(\\phi+\\phi')/2-\\phi_{fs}])\\right|^{\\nu_{fs}}`.
-          | The kernel parameters are ``'C_f0'``, ``'C_f1'``,
+          | The kernel parameters are ``'W_f0'``, ``'W_f1'``,
           | ``'sigma_f0'``, ``'sigma_f1'``, ``'m'``, ``\\nu_{fc}``,
           | ``\\nu_{fs}``, ``'phi_fc'``, and ``'phi_fs'``.
           | Any omitted parameters will be set to zero, except for ``'m'``,
           | which will be set to 1 by default.
         * | ``'backward_anisotropic'``: Like ``'backward_phi'``, but
           | with anisotropic parameters for the Gaussian. This means,
-          | :math:`C_b = C_{b0} + C_{b1}|\\mathrm{cos}(m[(\\phi+\\phi')/2-\\phi_{bc}])|^{\\nu_{bc}}` and
+          | :math:`W_b = W_{b0} + W_{b1}|\\mathrm{cos}(m[(\\phi+\\phi')/2-\\phi_{bc}])|^{\\nu_{bc}}` and
           | :math:`\\sigma_b=\\sigma_{b0}+\\sigma_{b1}\\left|\\mathrm{cos}(m[(\\phi+\\phi')/2-\\phi_{bs}])\\right|^{\\nu_{bs}}`.
-          | The kernel parameters are ``'C_b0'``, ``'C_b1'``,
+          | The kernel parameters are ``'W_b0'``, ``'W_b1'``,
           | ``'sigma_b0'``, ``'sigma_b1'``, ``'m'``, ``\\nu_{bc}``,
           | ``\\nu_{bs}``, ``'phi_bc'``, and ``'phi_bs'``.
           | Any omitted parameters will be set to zero, except for ``'m'``,
@@ -882,16 +882,16 @@ def build_kernel(kernel, kernel_params):
 
 def _build_explicit_kernel(kernel, kernel_params):
     if kernel == 'isotropic':
-        return IsotropicKernel(kernel_params['C_0'])
+        return IsotropicKernel(kernel_params['W_0'])
     elif kernel == 'hotspot_phi':
         return AzimuthalHotspotKernel(
             kernel_params['phi_h'], kernel_params['dphi_h'],
-            kernel_params['C_h'], kernel_params['sigma_h'],
+            kernel_params['W_h'], kernel_params['sigma_h'],
             kernel_params.get('tol', 1e-5))
     elif kernel == 'hotspot_phi_z':
         return Quasi2DHotspotKernel(
             kernel_params['phi_h'], kernel_params['dphi_h'],
-            kernel_params['C_h'], kernel_params['sigma_phi'],
+            kernel_params['W_h'], kernel_params['sigma_phi'],
             kernel_params['sigma_z'],
             kernel_params.get('tol', 1e-5))
     elif kernel == 'spherical':
@@ -911,23 +911,23 @@ def _build_explicit_kernel(kernel, kernel_params):
 def _build_gaussian_kernel(kernel, kernel_params):
     if kernel == 'azimuthal':
         return CustomKernel(AzimuthalKernelFunction(
-            kernel_params['C_1'], kernel_params.get('m', 1),
+            kernel_params['W_1'], kernel_params.get('m', 1),
             kernel_params.get('nu', 1), kernel_params.get('phi', 0)),
             **kernel_params)
     elif kernel == 'forward':
         return CustomKernel(GaussianScattering(
-            kernel_params['C_f'], kernel_params['sigma_f']), **kernel_params)
+            kernel_params['W_f'], kernel_params['sigma_f']), **kernel_params)
     elif kernel == 'backward':
         return CustomKernel(GaussianScattering(
-            kernel_params['C_b'], kernel_params['sigma_b'], backward=True),
+            kernel_params['W_b'], kernel_params['sigma_b'], backward=True),
             **kernel_params)
     elif kernel == 'forward_phi':
         return CustomKernel(AnisotropicGaussianScattering(
-            kernel_params['C_f'], 0, kernel_params['sigma_f'], 0, 1, 0),
+            kernel_params['W_f'], 0, kernel_params['sigma_f'], 0, 1, 0),
             **kernel_params)
     elif kernel == 'backward_phi':
         return CustomKernel(AnisotropicGaussianScattering(
-            kernel_params['C_b'], 0, kernel_params['sigma_b'], 0, 1, 0,
+            kernel_params['W_b'], 0, kernel_params['sigma_b'], 0, 1, 0,
             delta=180), **kernel_params)
     return None
 
@@ -935,7 +935,7 @@ def _build_gaussian_kernel(kernel, kernel_params):
 def _build_anisotropic_gaussian_kernel(kernel, kernel_params):
     if kernel == 'forward_anisotropic':
         return CustomKernel(AnisotropicGaussianScattering(
-            C_0=kernel_params.get('C_f0', 0), C_1=kernel_params.get('C_f1', 0),
+            W_0=kernel_params.get('W_f0', 0), W_1=kernel_params.get('W_f1', 0),
             sigma_0=kernel_params['sigma_f0'],
             sigma_1=kernel_params.get('sigma_f1', 0),
             m=kernel_params.get('m', 1), nu_c=kernel_params.get('nu_fc', 1),
@@ -945,7 +945,7 @@ def _build_anisotropic_gaussian_kernel(kernel, kernel_params):
             **kernel_params)
     elif kernel == 'backward_anisotropic':
         return CustomKernel(AnisotropicGaussianScattering(
-            C_0=kernel_params.get('C_b0', 0), C_1=kernel_params.get('C_b1', 0),
+            W_0=kernel_params.get('W_b0', 0), W_1=kernel_params.get('W_b1', 0),
             sigma_0=kernel_params['sigma_b0'],
             sigma_1=kernel_params.get('sigma_b1', 0),
             m=kernel_params.get('m', 1), nu_c=kernel_params.get('nu_bc', 1),
@@ -959,15 +959,15 @@ def _build_anisotropic_gaussian_kernel(kernel, kernel_params):
 def _build_misc_kernel(kernel, kernel_params):
     if kernel == 'out_of_plane_impurity':
         return CustomKernel(OutOfPlaneImpurityScattering(
-            kernel_params['C_i'], kernel_params['q_tf'], kernel_params['d_i']),
+            kernel_params['W_i'], kernel_params['q_tf'], kernel_params['d_i']),
             **kernel_params)
     elif kernel == 'spin_fluctuation':
         return CustomKernel(SpinFluctuationScattering(
-            kernel_params['C_s'], kernel_params['xi'], kernel_params['Q']),
+            kernel_params['W_s'], kernel_params['xi'], kernel_params['Q']),
             **kernel_params)
     elif kernel == 'spin_fluctuation_nematic':
         return CustomKernel(SpinFluctuationNematicScattering(
-            kernel_params['C_s'], kernel_params['xi'], kernel_params['Q'],
+            kernel_params['W_s'], kernel_params['xi'], kernel_params['Q'],
             kernel_params['a'], kernel_params['b']), **kernel_params)
     return None
 

@@ -275,21 +275,18 @@ class Conductivity:
             return self._factorization.solve(
                 elements.vhat_projections[:, j])
         else:
-            # S_ij = C_ij / |v|_i, therefore we scale one of the U or V
-            # matrices by the velocity magnitude to include the 1/|v|
-            # factor in the transformed, full matrix
+            # S_ij = W_ij / v_i v_j, and so we include the velocity factors
+            # in the transformation matrix
             U = elements.fem_to_kernel.conj().T / elements.vmags[:, np.newaxis]
-            V = elements.fem_to_kernel
-            # A_periodic = P A_0 P^dagger + P U C V P^dagger
+            # A_periodic = P A_0 P^dagger + P U W U^dagger P^dagger
             if self.band.periodic:
                 U = self.band.periodic_projector @ U
-                V = V @ self.band.periodic_projector.T
             self._factorization = scipy.sparse.linalg.splu(
                 elements.differential_operator)
             # A = A_0 + U^dagger S U
             return solve_sparse_plus_lowrank(
                 elements.differential_operator, elements.in_scattering_matrix,
-                U, V, elements.vhat_projections[:, j],
+                U, U.conj().T, elements.vhat_projections[:, j],
                 sparse_solver = lambda _, b: self._factorization.solve(b))
 
     def _get_calculation_indices(self, i, j):

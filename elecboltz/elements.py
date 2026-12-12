@@ -11,8 +11,9 @@ from typing import Callable
 from collections.abc import Sequence
 from numbers import Real
 
-from scipy.constants import e, hbar, angstrom
+from scipy.constants import e, hbar, angstrom, eV
 THz = 1e12
+kernel_units = angstrom**3 * eV
 
 
 class FiniteElements:
@@ -237,45 +238,47 @@ class FiniteElements:
             return
 
         if isinstance(self.scattering_kernel, SumKernel):
-            self.fem_to_kernel = np.empty((0, len(self.surface.kpoints)))
-            fem_basis_scattering_rate = np.zeros(len(self.surface.kpoints))
-            coeffs = np.empty((0, 0))
-            if self.scattering_kernel.custom_kernel is not None:
-                fem_to_kernel, scattering_rate = \
-                    self._discretize_custom_kernel(
-                        self.scattering_kernel.custom_kernel)
-                coeffs = scipy.linalg.block_diag(
-                    coeffs, self.scattering_kernel.custom_kernel.coeffs)
-                self.fem_to_kernel = np.vstack(
-                    (self.fem_to_kernel, fem_to_kernel))
-                fem_basis_scattering_rate += scattering_rate
-            if len(self.scattering_kernel.explicit_kernels) > 0:
-                fem_to_kernel, scattering_rate = \
-                    self._discretize_explicit_kernel(self.scattering_kernel)
-                coeffs = scipy.linalg.block_diag(
-                    coeffs, self.scattering_kernel.coeffs)
-                self.fem_to_kernel = np.vstack(
-                    (self.fem_to_kernel, fem_to_kernel))
-                fem_basis_scattering_rate += scattering_rate
+            coeffs, fem_basis_scattering_rate = \
+                self._discretize_sum_kernel(self.scattering_kernel)
         elif isinstance(self.scattering_kernel, CustomKernel):
-            self.fem_to_kernel, fem_basis_scattering_rate = \
+            coeffs, fem_basis_scattering_rate = \
                 self._discretize_custom_kernel(self.scattering_kernel)
-            coeffs = self.scattering_kernel.coeffs
         else:
-            self.fem_to_kernel, fem_basis_scattering_rate = \
+            coeffs, fem_basis_scattering_rate = \
                 self._discretize_explicit_kernel(self.scattering_kernel)
-            coeffs = self.scattering_kernel.coeffs
-        self.in_scattering_matrix = -angstrom**2 * THz * coeffs
+        self.in_scattering_matrix = -kernel_units * THz / hbar * coeffs
         self._calculate_scattering_invlen(fem_basis_scattering_rate)
+
+    def _discretize_sum_kernel(self, kernel):
+        fem_to_kernel = np.empty((0, len(self.surface.kpoints)))
+        fem_basis_scattering_rate = np.zeros(len(self.surface.kpoints))
+        coeffs = np.empty((0, 0))
+        if kernel.custom_kernel is not None:
+            _, scattering_rate = \
+                self._discretize_custom_kernel(
+                    kernel.custom_kernel)
+            coeffs = scipy.linalg.block_diag(
+                coeffs, kernel.custom_kernel.coeffs)
+            fem_to_kernel = np.vstack((fem_to_kernel, self.fem_to_kernel))
+            fem_basis_scattering_rate += scattering_rate
+        if len(kernel.explicit_kernels) > 0:
+            _, scattering_rate = \
+                self._discretize_explicit_kernel(kernel)
+            coeffs = scipy.linalg.block_diag(coeffs, kernel.coeffs)
+            fem_to_kernel = np.vstack((fem_to_kernel, self.fem_to_kernel))
+            fem_basis_scattering_rate += scattering_rate
+        self.fem_to_kernel = fem_to_kernel
+        return coeffs, fem_basis_scattering_rate
     
     def _discretize_custom_kernel(self, kernel):
         kernel.decompose(self.band)
         fem_to_kernel = (self.overlap_matrix @ kernel.projector).T
         area_sums = self.jacobian_sums.diagonal() / 6
-        fem_basis_scattering_rate = angstrom**2 * (
-            (area_sums[np.newaxis, :] @ kernel.projector)
+        fem_basis_scattering_rate = kernel_units / hbar * (
+            ((area_sums/self.vmags)[np.newaxis,:] @ kernel.projector)
             @ kernel.coeffs @ kernel.projector.T).flatten()
-        return fem_to_kernel, fem_basis_scattering_rate
+        self.fem_to_kernel = fem_to_kernel
+        return kernel.coeffs, fem_basis_scattering_rate
 
     def _discretize_explicit_kernel(self, kernel):
         fem_to_kernel = np.zeros(
@@ -293,7 +296,8 @@ class FiniteElements:
         if transformed_scatrate.dtype == complex:
             fem_basis_scattering_rate += 1j * overlap_matrix_factor.solve(
                 transformed_scatrate.imag)
-        return fem_to_kernel, fem_basis_scattering_rate
+        self.fem_to_kernel = fem_to_kernel
+        return kernel.coeffs, fem_basis_scattering_rate
 
     def _discretize_independent_out_scattering(self):
         if self.scattering_rate is None:
@@ -320,6 +324,11 @@ class FiniteElements:
         scattering_quadratures = np.empty(
             (kernel.coeffs.shape[0], *self._quadrature_points.shape[:-1]))
         weights = quad_weights[self.quadrature_order]
+        vs = self.band.velocity_func(
+            angstrom * self._quadrature_points[:, :, 0],
+            angstrom * self._quadrature_points[:, :, 1],
+            angstrom * self._quadrature_points[:, :, 2])
+        vmag_quadratures = np.sqrt(vs[0]**2 + vs[1]**2 + vs[2]**2)
         for a in range(kernel.coeffs.shape[0]):
             scattering_quadratures[a] = kernel.eval_basis(
                 a, angstrom * self._quadrature_points[:, :, 0],
@@ -329,21 +338,23 @@ class FiniteElements:
                 fem_basis = quad_points[self.quadrature_order][:, vertex]
                 integrals = scattering_quadratures[a] @ (weights * fem_basis)
                 np.add.at(fem_to_kernel[a], self.surface.kfaces[:, vertex],
-                            self.jacobians / 2 * integrals.flatten())
+                          self.jacobians / 2 * integrals.flatten())
         return self._integrate_kernel_quadratures(
-            kernel, scattering_quadratures)
+            kernel, scattering_quadratures, vmag_quadratures)
     
-    def _integrate_kernel_quadratures(self, kernel, scattering_quadratures):
+    def _integrate_kernel_quadratures(
+            self, kernel, scattering_quadratures, vmag_quadratures):
         sym_basis_scattering_rate = np.zeros(
             kernel.coeffs.shape[0], dtype=kernel.coeffs.dtype)
         weights = quad_weights[self.quadrature_order]
         for a in range(kernel.coeffs.shape[0]):
             sym_basis_integral = np.sum(
                 self.jacobians / 2 # triangle areas
-                * (scattering_quadratures[a] @ weights[:, np.newaxis]).flatten())
+                * ((scattering_quadratures[a] / vmag_quadratures)
+                   @ weights[:, np.newaxis]).flatten())
             for b in range(kernel.coeffs.shape[1]):
-                # 1/tau_b = sum_a C_ab^* int dk psi_a(k)
-                sym_basis_scattering_rate[b] += angstrom**2 * (
+                # 1/tau_b = sum_a W_ab^*/hbar int dk psi_a(k)/v(k)
+                sym_basis_scattering_rate[b] += kernel_units / hbar * (
                     np.conj(kernel.coeffs[a, b]) * sym_basis_integral)
         return sym_basis_scattering_rate
 

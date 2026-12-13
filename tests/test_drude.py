@@ -2,7 +2,7 @@ import unittest
 import elecboltz
 import numpy as np
 from scipy.constants import angstrom, angstrom, e, electron_volt, hbar, m_e
-
+THZ = 1e12
 
 class TestDrude(unittest.TestCase):
     def calculate_conductivities(self, B, scattering=1.0, kf=1):
@@ -14,14 +14,14 @@ class TestDrude(unittest.TestCase):
         conductivity.calculate()
         sigma_rta = conductivity.sigma
 
-        kernel = elecboltz.kernel.LegendreKernel(
-            {(0, 0): scattering / (kf * angstrom)**2})
+        W0 = hbar**2 / (4*np.pi * m_e * kf) * scattering * THZ
+        W0 /= electron_volt * angstrom**3 * THZ
+        kernel = elecboltz.kernel.IsotropicKernel(W0)
         conductivity = elecboltz.Conductivity(
             bandstructure, scattering_kernel=kernel, field=B)
         conductivity.calculate()
         sigma_kernel = conductivity.sigma
-
-
+        
         charge_density = kf**3 / (2 * np.pi**2)
         sigma_drude = calculate_drude(1.0, charge_density, 1.0 * 1e12, B)
         
@@ -72,6 +72,37 @@ class TestDrude(unittest.TestCase):
             f"RTA conductivity xy relative error {error_xy_rta:.3g}"
             f"exceeds 1% tolerance")
 
+    def test_gaussian_scattering(self):
+        kf = 1.0 / angstrom
+        vf = hbar * kf / m_e
+        W0, sigma = 10.0, 1.0
+        sigma_units = sigma / angstrom
+        frac = sigma_units**2 / kf**2
+        scattering = (
+            2*np.pi * W0 * electron_volt * angstrom**3 * THZ
+            * sigma_units**2 / hbar / vf
+            * (frac * (1-np.exp(-2/frac)) - 2*np.exp(-2/frac))
+            / THZ)
+        charge_density = kf**3 / (3*np.pi**2)
+        bandstructure = make_isotropic_bandstructure(
+            kf, three_dimensional=True, periodic=False)
+        field = np.array([0.0, 0.0, 10.0])
+        kernel = elecboltz.kernel.CustomKernel(
+            elecboltz.kernel.GaussianScattering(W0, sigma))
+        conductivity = elecboltz.Conductivity(
+            bandstructure, scattering_kernel=kernel, field=field)
+        conductivity.calculate()
+        sigma_drude = calculate_drude(
+            1.0, charge_density, scattering * THZ, field)
+
+        for i, j in ((0, 0), (0, 1)):
+            error = abs(conductivity.sigma[i, j] - sigma_drude[i, j]) / \
+                abs(sigma_drude[i, j])
+            self.assertLess(
+                error, 0.02,
+                f"Gaussian scattering conductivity ({i}, {j}) relative "
+                f"error {error:.3g} exceeds 2% tolerance")
+
 
 def calculate_drude(effective_mass, charge_density,
                     scattering_rate, magnetic_field):
@@ -86,6 +117,7 @@ def calculate_drude(effective_mass, charge_density,
         inverse_tensor[1, 2] = omega_c[0]
         inverse_tensor[2, 1] = -omega_c[0]
         return charge_density * e**2 / charge_mass * np.linalg.inv(inverse_tensor)
+
 
 def make_isotropic_bandstructure(kf, three_dimensional=False, **kwargs):
     dispersion = "Ef * (kx^2 + ky^2"

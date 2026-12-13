@@ -14,6 +14,7 @@
 
 \begin{document}
 \maketitle
+\tableofcontents
 \section{Problem Statement}
 \subsection{The Boltzmann Transport Equation}
 From the Boltzmann transport equation, we have
@@ -153,11 +154,12 @@ to $\vb{k'}$). So, the in-scattering term becomes
     \int\dd{\vb{k'}} C(\vb{k}, \vb{k'}) g(\vb{k'}) = \int_{\text{FS}}\dd{\vb{k'}}
     \frac{W(\vb{k}, \vb{k'})}{\hbar v(\vb{k'})} g(\vb{k'}),
 \end{equation}
-and the differential operator $A(\vb{k}, \vb{k'})$ becomes
+and the differential operator $A(\vb{k}, \vb{k'})$ turns into
 \begin{equation}
     A(\vb{k}, \vb{k'}) = \qty(-\frac{i\omega}{v(\vb{k})} + \frac{1}{v(\vb{k})\tau(\vb{k})}
         - \frac{e\qty(\vu{v}(\vb{k})\cross\vb{B})}{\hbar}\vdot\grad_{\vb{k}})\delta(\vb{k}-\vb{k'})
         - \frac{W(\vb{k},\vb{k'})}{\hbar v(\vb{k}) v(\vb{k'})}.
+    \label{eq:operator_elastic}
 \end{equation}
 \subsubsection{The Relaxation Time Approximation (RTA)}
 \sloppy{The in-scattering term of the collision integral
@@ -839,7 +841,7 @@ multiple integrals over different elements. So, the equation becomes
 For the elastic 3D case with triangular elements, this means
 \begin{equation}
     \frac{1}{\tau_j} = \sum_{i}\frac{W_{ij}}{\hbar v_i} \int_{T_i} \dd{x}\dd{y} (1-x-y)
-    = \sum_{i}\frac{W_{ij}\alpha_i}{6v_i}.
+    = \sum_{i}\frac{\alpha_i W_{ij}}{6\hbar v_i}.
     \label{eq:tau_kernel_fem}
 \end{equation}
 The problem with this approach is that the approximation is too rough. This is equivalent to
@@ -864,10 +866,10 @@ In the symmetry basis, the (out-)scattering rate is given by
 \end{empheq}
 Note that functions can also be expanded in terms of the complex conjugation of the
 basis functions. Assuming the reality condition $\tau^*(\vb{k}) = \tau(\vb{k})$ (which is satisfied
-by the Hermicitiy of $\tilde{C}_{ab}$ in the elastic case), this gives
+by the Hermicitiy of $\tilde{W}_{ab}$ in the elastic case), this gives
 \begin{equation}
     \frac{1}{\tilde{\tau_b}} = \sum_a \int\dd{\vb{k}} \tilde{C}_{ab}^* \psi_a^*(\vb{k})
-    = \sum_a \int\dd{\vb{k}} \frac{\tilde{W}_{ab}^*}{\hbar v(\vb{k})}\psi^*(\vb{k}).
+    = \sum_a \int\dd{\vb{k}} \frac{\tilde{W}_{ab}^*}{\hbar v(\vb{k})}\psi_a^*(\vb{k}).
 \end{equation}
 This gives us $N_{\text{sym}}\times N_{\text{elements}}$ integrals to compute. If $N_{\text{sym}}$
 is small (as it should be), this is much more efficient than the $\mathcal{O}(N^2)$ integrals we had
@@ -996,12 +998,13 @@ What remains is the calculation of the scattering rate. We can assume the repres
 scattering kernel in terms of the basis is a linear combination of the FEM basis functions. Then,
 directly from \eqref{eq:tau_kernel_fem},
 \begin{equation}
-    \frac{1}{\tau_j} = \sum_{i} \alpha_i C_{ij} =
-    \sum_i \frac{\alpha_i}{6} \sum_{a,b} (PV)_{ia} \Lambda (P V)^T_{bj} =
-    \sum_{a,b} \qty(\sum_i \frac{1}{6} \alpha_i (PV)_{ia}) \tilde{C}^{ab} (P V)^T_{bj}.
+    \frac{1}{\tau_j} = \sum_{i} \frac{\alpha_i W_{ij}}{6\hbar v_i} =
+    \sum_i \frac{\alpha_i}{6\hbar v_i} \sum_{a,b} (PV)_{ia} \Lambda (P V)^T_{bj} =
+    \sum_{a,b} \qty(\sum_i \frac{1}{6\hbar}\qty(\frac{\alpha}{v})_i (PV)_{ia}) \tilde{W}^{ab} (P V)^T_{bj}.
 \end{equation}
 If we first apply the sum in the parentheses, then we never have to construct any large dense
-matrix in the FEM basis.
+matrix in the FEM basis (keep in mind that we applied the same logic to transform $W$ here
+instead of $C$).
 
 \subsection{Gaussian Quadrature}
 To do the integrations of the basis functions of the symmetry basis over the FEM elements, we can
@@ -1143,7 +1146,7 @@ solver in general.
 \end{figure}
 
 \subsection{Triangulation and Periodic Boundary Conditions}
-There are many different ways of dividing up the Fermi surface into triangles. We tried any of these
+There are many different ways of dividing up the Fermi surface into triangles. We tried all
 triangulation methods that we could find, and we found that there is negligible difference between
 them. So, in the package, the simplest one is used, which is \emph{marching cubes}. This was
 already used before in the Chambers package.
@@ -1156,38 +1159,48 @@ we have a rotating field, pointing in arbitrary directions.
 
 To enforce the periodic boundary conditions, we first assume the triangulated Fermi surface
 has identical points on the opposite sides of the Brillouin zone on the axis where the crossing
-happens. Then, to force these points to be the same in the solution, we reduce the system to
-a smaller one with only unique points. Suppose we have some vector $\vb{b}$ where we have a
-quantity attributed to each point on the full triangulated Fermi surface. Now, the same quantity
-defined only on the unique points can be represented by a vector with smaller number of dimensions,
-$\vb{b'}$. To go from $\vb{b}$ to $\vb{b'}$, we can define a matrix $P$ such that
+happens. Then, the piecewise linear basis functions are split between the two points
+on opposite sides. To solve the equations correctly, we have to add up contributions from both
+points into a single degree of freedom. To do this, we define the mapping $P$ such that
+the matrix maps the $N$ points of the triangulated Fermi surface to the $N'$ unique points.
+This means each of the $N'$ rows of $P$ has a $1$ on each of the $N$ columns
+that correspond to the same unique point, and $0$s everywhere else. Then, to go from the
+reduced space to the full space, we can just copy the degree of freedom of the unique point
+to the duplicates that correspond to it. This is done by the transpose of the mapping matrix, $P^T$.
+
+The matrix equation in terms of the reduced degrees of freedom is
 \begin{equation}
-    \vb{b'} = P\vb{b} \implies \vb{b} = P^T\vb{b'}.
+    AP^T\vb{x'} = b,
 \end{equation}
-Most of the columns in $P$ just contain a single $1$, but for the points that are duplicated,
-the corresponding column contains multiple $1$s, one for each duplicate point. Now, we have
-a matrix equation such that
+where $\vb{x'}$ is the reduced $N'$-dimensional vector associated with the full $N$-dimensional
+vector $\vb{x}$ in the original equation. Then, by multiplying both sides with $P$, we reduce
+the $N$ equations to $N'$ equations to have a single equation per unique degree of freedom.
 \begin{equation}
-    A\vb{x} = \vb{b},
+    \qty(PA P^T)\vb{x'} = P\vb{b} \equiv \vb{b'}.
 \end{equation}
-and we want the quantity
+The solution is
 \begin{equation}
-    \sigma = \vb{a}\vdot\vb{x} = \vb{a}\vdot\qty(A^{-1}\vb{b}).
+    \vb{x'} = \qty(P A P^T)^{-1} \vb{b'} \equiv A^{-1} \vb{b'}.
 \end{equation}
-Replacing the vectors with their reduced space versions, we have
+Then, let us look at the conductivity calculation, which can be expressed as
 \begin{equation}
-    AP^T\vb{x'} = P^T\vb{b'} \implies \vb{x'} = \qty(P A P^T)^{-1} \vb{b'}
+    \sigma = \vb{a}\vdot\vb{x} = \vb{a}\vdot\qty(P^T\vb{x'})
+    = a^T P^T \vb{x'} = \qty(P\vb{a})^T \vb{x'} \equiv \vb{a'}^T \vb{x'}.
 \end{equation}
-Then, the quantity we want is
+So, the expression for the conductivity in terms of the reduced degrees of freedom is
 \begin{equation}
-    \sigma = \vb{a}^T\vb{x} = \qty(P^T \vb{a'})^T \qty(P^T \vb{x'})
-    = \vb{a'}^T \qty(P A P^T)^{-1} \vb{b'}.
+    \sigma = \vb{a'}^T A'^{-1} \vb{b'} = \qty(P\vb{a})^T \qty(P A P^T)^{-1} \qty(P\vb{b}).
 \end{equation}
 Therefore, just transforming everything to the reduced space and solving the system there gives
 the correct result. It might be tempting to assume this is the same equation as before the
-transformation. The key point is that $P$ is not invertible, since it is not a square matrix. So,
+transformation. The key point is that $P$ is not invertible, since it is not a square matrix,
+which means
 \begin{equation}
-    \qty(P A P^T)^{-1} \neq P A^{-1} P^T.
+    \qty(P A P^T)^{-1} \neq P A^{-1} P^T
+\end{equation}
+Even worse, the rows of $P$ are not normalized, so
+\begin{equation}
+    P^T P \neq I \text{ and } P P^T \neq I.
 \end{equation}
 
 \subsection{Curvature corrections}
@@ -1203,26 +1216,139 @@ on a table. The resulting shape is the projection of the curved patch onto the t
 This looks close to the tangent face we are using, but slight misalignments make it inexact.
 But it is still much better than the face that has the vertices on the surface.
 
-\section{Results}
-\subsection{Free Electrons}
-Figure \ref{fig:free_electrons} shows the comparison of the FEM to the Drude model for free
-electrons in two dimensions. As expected, they match perfectly. The convergence is exponential,
-as seen in Figure \ref{fig:free_electrons_error}. The results are quite similar in 3D,
-so we do not include them here.
-\begin{figure}%[h]
+\section{Evaluation}
+\subsection{Isotropic Dispersion (Free Electrons)}
+The simplest test including the in-scattering term is an integrable scattering kernel function
+on a spherical Fermi surface. When we have a Fermi surface, $\vb{v}=v_F\vu{k}$ and so in equation
+\eqref{eq:integral_equation}, the right hand side
+$h(\vb{k})=e\vb{E}\vdot\vu{v}(\vb{k})\pdv*{f_0}{\varepsilon}$ is linear in $\vu{k}$.
+This means if we also assume spherical symmetry in the scattering,
+a reasonable ansatz for the solution $g(\vb{k})$ is also linear in $\vu{k}$, such that
+\begin{equation}
+    g(\vb{k}) = \vb{g}_0\vdot\vu{k}.
+\end{equation}
+Then, applying the elastic form of the differential operator \eqref{eq:operator_elastic}
+and setting $\omega=0$,
+\begin{equation}
+    \qty(\frac{1}{v_F\tau(\vb{k})}
+    - \frac{e\qty(\vu{k}\cross\vb{B})}{\hbar}\vdot\grad_{\vb{k}})\qty(\vb{g}_0\vdot\vu{k})
+    - \int_{\text{FS}}\dd{\vb{k'}}\frac{W(\vb{k},\vb{k'})}{\hbar v_F^2}
+        \qty(\vb{g}_0\vdot\vu{k}\mathbf{'})
+    = e\vb{E}\vdot\vu{k}\pdv{f_0}{\varepsilon}.
+\end{equation}
+Let us now simplify term-by-term. With spherically symmetric scattering, the first term becomes
+\begin{equation}
+    \frac{1}{v_F\tau}\vb{g}_0\vdot\vu{k}.
+\end{equation}
+In the second term, applying the gradient operator, we get
+\begin{equation}
+    -\frac{e}{\hbar}\qty(\vu{k}\cross\vb{B})\vdot\vb{g}_0
+    = -\frac{e}{\hbar}\qty(\vb{B}\cross\vb{g}_0)\vdot\vu{k}.
+\end{equation}
+Finally, for the in-scattering term, a spherically symmetric scattering kernel will only depend
+on the angle between $\vb{k}$ and $\vb{k'}$, so we can write it as $W(\vu{k}\vdot\vu{k'})$.
+Then, splitting $\vb{k'}$ into components parallel and perpendicular to $\vb{k}$, we have
+\begin{equation}
+    \vb{k'} = \qty(\vu{k}\vdot\vb{k'})\vu{k} + \vb{k'}_\perp,
+\end{equation}
+And
+\begin{align}
+    \int_{\text{FS}}\dd{\vb{k'}}\frac{W(\vu{k}\vdot\vu{k'})}{\hbar v_F^2}
+        \qty(\vb{g}_0\vdot\vu{k}\mathbf{'})
+    &= \int_{\text{FS}}\dd{\vb{k'}}\frac{W(\vu{k}\vdot\vu{k'})}{\hbar v_F^2}
+        \qty(\vu{k}\vdot\vu{k'})\qty(\vb{g}_0\vdot\vu{k}) \\
+    &= \qty(\vb{g}_0\vdot\vu{k})\int_{\text{Sphere}}\dd{S}
+    \frac{W(\cos\theta)}{\hbar v_F^2}\cos\theta
+\end{align}
+as the integral of the perpendicular component is zero by symmetry.
+You can now clearly see that every term is linear in $\vu{k}$,
+and so our ansatz is self-consistent. Now, rearranging the equation,
+\begin{equation}
+    \frac{1}{v_F}\underbrace{\qty(\frac{1}{\tau}
+    -\int_{\text{Sphere}}\dd{S}\frac{W(\cos\theta)}{\hbar v_F}\cos\theta)
+    }_{\text{scattering rate}}\qty(\vb{g}_0\vdot\vu{k})
+    -\underbrace{\frac{e}{\hbar}\qty(\vb{B}\cross\vb{g}_0)\vdot\vu{k}}_{\text{Magnetic term}}
+    = e\vb{E}\vdot\vu{k}\pdv{f_0}{\varepsilon}.
+\end{equation}
+Expanding the out-scattering rate $1/\tau$ in terms of the scattering kernel, the
+effective scattering rate becomes
+\begin{align}
+    \frac{1}{\tau_{\text{eff}}}
+    &= \frac{1}{\hbar v_F}\int_{\text{Sphere}}\dd{S}W(\cos\theta)(1-\cos\theta) \\
+    &= \frac{1}{\hbar v_F}\int_0^\pi \qty(2\pi k_F^2\sin\theta\dd{\theta})W(\cos\theta)(1-\cos\theta) \\
+    &= \frac{2\pi m^*k_F}{\hbar^2}\int_{-1}^1\dd{u}(1-u)W(u);\quad u = \cos\theta
+\end{align}
+(where we used $m^*v_F = \hbar k_F$). We can now plug in an actual function for the scattering kernel.
+First, consider the simplest case of isotropic scattering, where the scattering kernel is a constant $W_0$.
+Then, the effective scattering rate is
+\begin{equation}
+    \frac{1}{\tau_{\text{eff}}} = \frac{4\pi m^* k_F W_0}{\hbar^2}.
+\end{equation}
+By pure coincidende, this is the same for a 2D system on a cylindrical Fermi surface.
+This corresponds to the figures on the left in Figures
+\ref{fig:free_electrons} and \ref{fig:free_electrons_error}. The 2D test is a bit more instructive,
+since it also probes the periodic boundary conditions.
+
+In the case of constant scattering, the in-scattering term integrates to zero,
+so we need a non-constant scattering kernel to test the calculation of the in-scattering term.
+To do this, consider the case of forward and backward scattering characterized by a Gaussian function:
+\begin{equation}
+    W(\vb{k}, \vb{k'}) = W_0e^{-\flatfrac{\abs{\vb{k}\pm\vb{k'}}^2}{2\sigma^2}}.
+\end{equation}
+In the above equation, the minus sign corresponds to forward scattering,
+and the plus sign corresponds to backward scattering. Intuitively, forward scattering does not
+change the direction of the electrons by a lot, and backward scattering almost reverses their direction.
+The effective scattering rate for this kernel is
+\begin{equation}
+    \frac{1}{\tau_{\text{eff}}} = \frac{2\pi m^* k_F W_0}{\hbar^2}
+    \int_{-1}^1\dd{\cos\theta}(1-\cos\theta)\exp(-\frac{k_F^2(1\pm\cos\theta)}{\sigma^2})
+\end{equation}
+\begin{empheq}[left={\implies\empheqlbrace}]{align}
+    \frac{1}{\tau_{\text{forward}}} &= \frac{2\pi m^* k_F W_0}{\hbar^2}
+    \int_0^2\dd{u}ue^{-k_F^2u/\sigma^2} \\
+    \frac{1}{\tau_{\text{backward}}} &= \frac{2\pi m^* k_F W_0}{\hbar^2}
+    \int_0^2\dd{u}(2-u)e^{-k_F^2u/\sigma^2}
+\end{empheq}
+Evaluating the inntegrals and simplifying further, we get
+\begin{empheq}[left={\empheqlbrace}]{align}
+    \frac{1}{\tau_{\text{forward}}} &= \frac{2\pi W_0\sigma^2}{\hbar v_F}
+    \qty(\frac{\sigma^2}{k_F^2}\qty(1-e^{-2k_F^2/\sigma^2})-2e^{-2k_F^2/\sigma^2}) \\
+    \frac{1}{\tau_{\text{backward}}} &= \frac{2\pi W_0\sigma^2}{\hbar v_F}
+    \qty(2-\frac{\sigma^2}{k_F^2}\qty(1-e^{-2k_F^2/\sigma^2}))
+\end{empheq}
+Forward scattering corresponds to the figures on the right in Figures \ref{fig:free_electrons} and
+\ref{fig:free_electrons_error}. As you can see, the FEM achieves an error of less than $1\%$ at
+a resolution of around 20, which is still quite fast to compute.
+
+\begin{figure}
     \centering
-    \includegraphics[width=0.7\textwidth]{figures/boltzmann_vs_drude_2d}
-    \caption{Comparison of the FEM to the Drude model for free electrons in 2D at a relatively
-        low marching cubes resolution of 20.}
+    \begin{subfigure}{0.49\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{figures/scattering_kernel_drude_2d}
+    \end{subfigure}
+    \begin{subfigure}{0.49\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{figures/scattering_kernel_forward_free}
+    \end{subfigure}
+    \caption{Comparison of the FEM to the Drude model at a relatively low marching cubes resolution of 20.}
     \label{fig:free_electrons}
 \end{figure}
-\begin{figure}%[h]
+\begin{figure}
     \centering
-    \includegraphics[width=0.7\textwidth]{figures/boltzmann_vs_drude_2d_error}
+    \begin{subfigure}{0.49\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{figures/scattering_kernel_drude_2d_error}
+    \end{subfigure}
+    \begin{subfigure}{0.49\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{figures/scattering_kernel_forward_free_error}
+    \end{subfigure}
     \caption{The maximum relative error of the FEM compared to the Drude model for free
-        electrons in 2D as a function of the marching cubes resolution. The convergence
-        is exponential, and we already hit $99.9\%$ accuracy at a resolution of around 20.
-        The jaggedness is because of imperfections in the triangulation.}
+        electrons in 2D as a function of the marching cubes resolution.
+        For isotropic scattering The convergence is exponential, and we already hit
+        $99.9\%$ accuracy at a resolution of around 20. For forward scattering, the
+        convergence follows a power law and decreases as $1/N^2$, where $N$ is the
+        marching cubes resolution. We hit $99\%$ accuracy at a resolution of around 20.}
     \label{fig:free_electrons_error}
 \end{figure}
 
@@ -1238,15 +1364,20 @@ from the comparison to the Drude model in Figure \ref{fig:free_electrons_resisti
 FEM is more accurate at calculating the resistivity for free electrons, which adds to the
 evidence that the FEM is more accurate.
 
-\begin{figure}%[h]
+We can also see that the $R_H$ of the FEM correctly converges to $-1/ne$ at very high fields.
+See Figure \ref{fig:fem_vs_chambers_rh}. This does not require high resolutions, and higher
+fields do not require more computation, unlike the Chambers formula. This shows another
+advantage of the FEM over the Chambers formula.
+
+\begin{figure}[h]
     \centering
-    \includegraphics[width=\textwidth]{figures/fem_vs_chambers_admr}
+    \includegraphics[width=0.75\textwidth]{figures/fem_vs_chambers_admr}
     \caption{Comparison of the ADMR of Nd-LSCO calculated by the FEM and the Chambers formula.
         By focusing on the relative changes only instead of the full absolute resistivity, we
         can see that the models are quite similar.}
     \label{fig:fem_vs_chambers_admr}
 \end{figure}
-\begin{figure}%[h]
+\begin{figure}[h]
     \centering
     \includegraphics[width=0.7\textwidth]{figures/fem_vs_chambers_resistivity}
     \caption{Comparison of the magnetoresistance of Nd-LSCO calculated by the FEM and the
@@ -1255,14 +1386,14 @@ evidence that the FEM is more accurate.
         absolute value, and the relative changes are quite similar.}
     \label{fig:fem_vs_chambers_resistivity}
 \end{figure}
-\begin{figure}
+\begin{figure}[h]
     \centering
     \includegraphics[width=0.7\textwidth]{figures/fem_vs_chambers_convergence}
     \caption{The convergence of the FEM and the Chambers formula for Nd-LSCO. As you can see,
         the FEM converges faster, which indicates that it is probably more accurate.}
     \label{fig:fem_vs_chambers_convergence}
 \end{figure}
-\begin{figure}%[h]
+\begin{figure}
     \centering
     \includegraphics[width=0.7\textwidth]{figures/free_electrons_resistivity}
     \caption{The resistivity of free electrons is 3D, as calculated by the FEM and the
@@ -1271,12 +1402,7 @@ evidence that the FEM is more accurate.
     \label{fig:free_electrons_resistivity}
 \end{figure}
 
-We can also see that the $R_H$ of the FEM correctly converges to $-1/ne$ at very high fields.
-See Figure \ref{fig:fem_vs_chambers_rh}. This does not require high resolutions, and higher
-fields do not require more computation, unlike the Chambers formula. This shows another
-advantage of the FEM over the Chambers formula.
-
-\begin{figure}%[h]
+\begin{figure}[h]
     \centering
     \includegraphics[width=0.7\textwidth]{figures/fem_vs_chambers_rh}
     \caption{The Hall coefficient of Nd-LSCO calculated by the FEM and the Chambers formula.
@@ -1284,7 +1410,7 @@ advantage of the FEM over the Chambers formula.
     \label{fig:fem_vs_chambers_rh}
 \end{figure}
 
-\subsection{Performance}
+\section{Performance}
 As seen in Figure \ref{fig:fem_vs_chambers_admr} from the previous section, the FEM is 5 to 6
 times faster than the Chambers formula at resolutions with similar accuracy. Keep in mind that
 this is a comparison to the marching squares implementation, which is faster but not always
@@ -1294,7 +1420,7 @@ Having said that, the true power of the FEM becomes apparent in cleaner material
 The FEM can be two orders of magnitude faster. For an example, see Figure
 \ref{fig:fem_vs_chambers_pdcoo2}.
 
-\begin{figure}
+\begin{figure}[h]
     \centering
     \includegraphics[width=\textwidth]{figures/fem_vs_chambers_pdcoo2}
     \caption{Comparison of the ADMR of PdCoO$_2$ calculated by the FEM and the Chambers

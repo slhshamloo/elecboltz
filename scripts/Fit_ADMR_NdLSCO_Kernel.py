@@ -19,14 +19,14 @@ def get_init_params():
     'Bamp': 45,
     'scattering_kernel_names': ['isotropic', 'hotspot_phi'],
     'scattering_kernel_params': [
-        {'C_0': 2.9},
-        {'phi_h': [0, 90, 180, 270], 'dphi_h': 90, 'C_h': 85, 'sigma_h': 0.13},
+        {'W_0': 2.9},
+        {'phi_h': [0, 90, 180, 270], 'dphi_h': 90, 'W_h': 85, 'sigma_h': 0.13},
         {'rank': 20, 'low_res': 21}],
 }
 
 bounds = {
     'scattering_kernel_params': [
-        {'C_0': (0.0, 10.0)}, {'C_h': (0.0, 1000), 'sigma_h': (0.1, 1.0)}]
+        {'W_0': (0.0, 10.0)}, {'W_h': (0.0, 1000), 'sigma_h': (0.1, 1.0)}]
 }
 
 
@@ -40,7 +40,7 @@ def main():
     filepath = os.path.dirname(os.path.relpath(__file__))
 
     name = "ADMR_NdLSCO_T25_relative_band=t+tp+tpp+tz_scat=hotspot" \
-           "_free=C0+Ch+sigmah"
+           "_free=W0+Wh+sigmah"
     path = "/../fits/ADMR_NdLSCO/" + name
     path = pathlib.Path(filepath + path)
     path.mkdir(parents=True, exist_ok=True)

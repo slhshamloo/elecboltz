@@ -46,9 +46,9 @@ def get_params():
     'Bamp': 42.8,
     'scattering_kernel_names': ['isotropic', 'hotspot_phi'],
     'scattering_kernel_params': [
-        {'C_0': 3.0},
+        {'W_0': 3.0},
         {'phi_h': [0, 90, 180, 270], 'dphi_h': 90,
-            'C_h': 220, 'sigma_h': 0.1},
+            'W_h': 220, 'sigma_h': 0.1},
         {'rank': 20, 'low_res': 21}],
     }
 
@@ -96,28 +96,28 @@ def get_scattering_latex(model, params):
 
 def get_scattering_kernel_latex(name, params):
     if name == 'isotropic':
-        return "C_0"
+        return "W_0"
     elif name == 'forward':
-        return "C_f \\mathrm{exp}\\left(" \
+        return "W_f \\mathrm{exp}\\left(" \
                "\\frac{-|\\mathbf{k}-\\mathbf{k'}|^2}{2\\sigma_f^2}\\right)"
     elif name == 'backward':
-        return "C_b \\mathrm{exp}\\left(" \
+        return "W_b \\mathrm{exp}\\left(" \
                "\\frac{-|\\mathbf{k}+\\mathbf{k'}|^2}{2\\sigma_b^2}\\right)"
     elif name == 'forward_phi':
-        return "C_f \\mathrm{exp}\\left(-\\frac{|\\phi-\\phi'|^2}" \
+        return "W_f \\mathrm{exp}\\left(-\\frac{|\\phi-\\phi'|^2}" \
                "{2\\sigma_f^2}\\right)"
     elif name == 'backward_phi':
-        return "C_b \\mathrm{exp}\\left(-\\frac{(|\\phi-\\phi'|-\\pi)^2}" \
+        return "W_b \\mathrm{exp}\\left(-\\frac{(|\\phi-\\phi'|-\\pi)^2}" \
                "{2\\sigma_b^2}\\right)"
     elif name == 'forward_anisotropic':
-        if params.get('C_f0', 0) != 0:
-            text = "C_{f1} \\left|\\mathrm{cos}\\left(" \
+        if params.get('W_f0', 0) != 0:
+            text = "W_{f1} \\left|\\mathrm{cos}\\left(" \
                 f"{params['m']}\\left[\\frac{{\\varphi+\\varphi'}}{{2}}"
             if params.get('phi_fc', 0) != 0:
                 text += "+\\varphi_{fc}"
             text += "\\right]\\right)\\right|^{\\nu_{fc}}"
         else:
-            text = "\\left(C_{f0} + C_{f1} \\left|\\mathrm{cos}\\left(" \
+            text = "\\left(W_{f0} + W_{f1} \\left|\\mathrm{cos}\\left(" \
                 f"{params['m']}\\left[\\frac{{\\varphi+\\varphi'}}{{2}}"
             if params.get('phi_fc', 0) != 0:
                 text += "+\\varphi_{fc}"
@@ -132,14 +132,14 @@ def get_scattering_kernel_latex(name, params):
         else:
             return text + "{2\\sigma_{f0}^2}\\right)"
     elif name == 'backward_anisotropic':
-        if params.get('C_b0', 0) != 0:
-            text = "C_{b1} \\left|\\mathrm{cos}\\left(" \
+        if params.get('W_b0', 0) != 0:
+            text = "W_{b1} \\left|\\mathrm{cos}\\left(" \
                 f"{params['m']}\\left[\\frac{{\\varphi+\\varphi'}}{{2}}"
             if params.get('phi_bc', 0) != 0:
                 text += "+\\varphi_{bc}"
             text += "\\right]\\right)\\right|^{\\nu_{bc}}"
         else:
-            text = "\\left(C_{b0} + C_{b1} \\left|\\mathrm{cos}\\left(" \
+            text = "\\left(W_{b0} + W_{b1} \\left|\\mathrm{cos}\\left(" \
                 f"{params['m']}\\left[\\frac{{\\varphi+\\varphi'}}{{2}}"
             if params.get('phi_bc', 0) != 0:
                 text += "+\\varphi_{bc}"
@@ -154,7 +154,7 @@ def get_scattering_kernel_latex(name, params):
         else:
             return text + "{2\\sigma_{b0}^2}\\right)"
     elif name.startswith('hotspot_phi'):
-        return "\\sum_{i}C_h\\mathrm{exp}\\left(-\\frac" \
+        return "\\sum_{i}W_h\\mathrm{exp}\\left(-\\frac" \
             "{(\\varphi-\\varphi_{h,i})^2}{2\\sigma_h^2}\\right)" \
             "\\mathrm{exp}\\left(-\\frac{(\\varphi'-\\varphi'_{h,i})^2}" \
             "{2\\sigma_h^2}\\right)"
@@ -306,7 +306,7 @@ def print_equations(ax, renderer, params, xshift=0.02):
             else:
                 latex_scattering += " + " + part
         _print_wrapped_equation(
-            ax, renderer, xshift, ypos, "C(\\mathbf{k}, \\mathbf{k'})",
+            ax, renderer, xshift, ypos, "W(\\mathbf{k}, \\mathbf{k'})",
             latex_scattering)
     else:
         latex_scattering = get_scattering_latex(
@@ -429,7 +429,7 @@ def plot_scattering_heatmap(fig, ax, params, res=101, **kwargs):
     divider = make_axes_locatable(ax)
     cax = divider.append_axes("right", size="5%", pad=0.1)
     cbar = fig.colorbar(heatmap, cax=cax,
-                        label=r"$C(\varphi, \varphi')$ (Å$^2$ THz)")
+                        label=r"$W(\varphi, \varphi')$ (Å$^2$ THz)")
     cbar.ax.tick_params(labelsize='xx-small')
     cbar.ax.set_ylabel(cbar.ax.get_ylabel(), fontsize='xx-small')
     ax.tick_params(axis='both', labelsize='x-small')
@@ -808,7 +808,7 @@ def single(temperature=20, field=42.8, n_interp=100):
 
     folder_name = \
         f"LSCO_ADMR_p=0.24_T={temperature}_phi=15+45_relative" \
-        f"_band=t+tp+tpp+tz_scat=hotspot_free=C0+Ch"
+        f"_band=t+tp+tpp+tz_scat=hotspot_free=W0+Wh"
     exp_info = f"LSCO, $p=0.24$\n$T={temperature}$ K, $B={field}$ T"
 
     save_path = (runpath + "/fits/" + folder_name

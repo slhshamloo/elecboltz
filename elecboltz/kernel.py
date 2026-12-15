@@ -242,7 +242,7 @@ class LegendreKernel(ScatteringKernel):
         return np.real(sph_harm_y(index, 0, theta, 0))
 
 
-class AzimuthalHotspotKernel(ScatteringKernel):
+class HotspotKernel(ScatteringKernel):
     """Scattering kernel based on a Gaussian of the difference of the
     angles of the wavevectors of the incoming and outgoing states in
     the x-y plane with "hotspot" pairs.
@@ -250,8 +250,8 @@ class AzimuthalHotspotKernel(ScatteringKernel):
     .. math::
         W(\\phi, \\phi') = W_h\sum_i \\mathrm{exp}\\left(
         -\\frac{(\phi-\phi_{hi})^2}{2\\sigma_h^2}\\right)
-        \\mathrm{exp}\\left(-\\frac{(\phi-\phi'_{hi})^2}
-        {2\\sigma_h^2}\\right)
+        \\mathrm{exp}\\left[-\\left(\\frac{|\phi-\phi'_{hi}|}
+        {2\\sigma_h}\\right)^{2p}\\right]
     
     Pairs of "hotspots" separated by a particular angle will contribute
     to the scattering kernel in the form of a double Gaussian peak.
@@ -271,17 +271,23 @@ class AzimuthalHotspotKernel(ScatteringKernel):
         In units of angstrom^2 THz.
     sigma_h
         The width of the Gaussians (in radians).
+    p
+        The power of the Gaussian in the second exponential term. This
+        controls "flatness" of the peak, such that you get a more
+        pancake-like peak for larger values of p. Default is 1,
+        which corresponds to a standard Gaussian.
     tol
         The tolerance for determining whether a pair of hotspots is
         connected by the given connecting angle. This is in absolute
         terms, in radians.
     """
     def __init__(self, phi_h: Sequence[Real], dphi_h: Real, W_h: Real,
-                 sigma_h: Sequence[Real], tol: Real = 1e-5):
+                 sigma_h: Sequence[Real], p: Real = 1.0, tol: Real = 1e-5):
         self.phi_h = np.radians(np.array(phi_h))
         self.dphi_h = np.radians(dphi_h)
         self.W_h = W_h
         self.sigma_h = sigma_h
+        self.p = p
         self.tol = tol
         self.build_coeffs()
 
@@ -299,75 +305,7 @@ class AzimuthalHotspotKernel(ScatteringKernel):
         phi = np.arctan2(ky, kx)
         hotspot = _make_angle_periodic(self.phi_h[index])
         phi_diff = _make_angle_periodic(phi - hotspot)
-        return np.exp(-phi_diff**2 / (2*self.sigma_h**2))
-
-
-class Quasi2DHotspotKernel(ScatteringKernel):
-    """Scattering kernel based on a Gaussian of the difference of the
-    angles of the wavevectors of the incoming and outgoing states in
-    the x-y plane with "hotspot" pairs, and a Gaussian in the
-    z-direction.
-
-    .. math::
-        W(\\phi, \\phi') = W_h \\mathrm{exp}\\left(
-        \\frac{k_z^2}{2\\sigma_z^2}\\right)
-        \\sum_i \\mathrm{exp}\\left(
-        -\\frac{(\phi-\phi_{hi})^2}{2\\sigma_phi^2}\\right)
-        \\mathrm{exp}\\left(-\\frac{(\phi-\phi'_{hi})^2}
-        {2\\sigma_phi^2}\\right)
-    
-    Pairs of "hotspots" separated by a particular angle will contribute
-    to the scattering kernel in the form of a double Gaussian peak.
-
-    Parameters
-    ----------
-    phi_h
-        The position of the hotspots by their angle in the x-y plane.
-        In degrees, but converted to radians internally.
-    dphi_h
-        The connecting angle between the hotspots. In degrees, but
-        converted to radians internally. Only pairs of hotspots with
-        this particular connecting angle will contribute to the
-        scattering kernel.
-    W_h
-        The amplitude of each Gaussian pair in the scattering kernel.
-        In units of angstrom^2 THz.
-    sigma_phi
-        The width of the Gaussians in phi (in radians).
-    sigma_z
-        The width of the Gaussian in the z-direction (in 1/angstrom).
-    tol
-        The tolerance for determining whether a pair of hotspots is
-        connected by the given connecting angle. This is in absolute
-        terms, in radians.
-    """
-    def __init__(self, phi_h: Sequence[Real], dphi_h: Real, W_h: Real,
-                 sigma_phi: Sequence[Real], sigma_z: Real,
-                 tol: Real = 1e-5):
-            self.phi_h = np.radians(np.array(phi_h))
-            self.dphi_h = np.radians(dphi_h)
-            self.W_h = W_h
-            self.sigma_phi = sigma_phi
-            self.sigma_z = sigma_z
-            self.tol = tol
-            self.build_coeffs()
-    
-    def build_coeffs(self):
-        self.coeffs = np.zeros((len(self.phi_h), len(self.phi_h)))
-        for i in range(len(self.phi_h)):
-            for j in range(i, len(self.phi_h)):
-                phi_diff = _make_angle_periodic(self.phi_h[i] - self.phi_h[j])
-                if abs(abs(phi_diff) - self.dphi_h) < self.tol:
-                    self.coeffs[i, j] = self.W_h
-                    self.coeffs[j, i] = self.W_h
-
-    def eval_basis(self, index: int, kx: ArrayLike, ky: ArrayLike,
-                   kz: ArrayLike):
-        phi = np.arctan2(ky, kx)
-        hotspot = _make_angle_periodic(self.phi_h[index])
-        phi_diff = _make_angle_periodic(phi - hotspot)
-        return (np.exp(-kz**2 / (2*self.sigma_z**2))
-                * np.exp(-phi_diff**2 / (2*self.sigma_phi**2)))
+        return np.exp(-phi_diff**(2*self.p) / (2*self.sigma_h**(2*self.p)))
 
 
 class CustomKernel(ScatteringKernel):
@@ -488,6 +426,73 @@ class CustomKernelSumCallable:
         return result
 
 
+class ForwardZHotspotScattering:
+    """Scattering kernel based on a Gaussian of the difference of the
+    angles of the wavevectors of the incoming and outgoing states in
+    the x-y plane with "hotspot" pairs, but only for forward scattering
+    in the z-direction.
+
+    .. math::
+        W(k, k') = W_h e^{|k_z-k'_z|^2/\\sigma_z^2}\sum_i \\mathrm{exp}\\left(
+        -\\frac{(\phi-\phi_{hi})^2}{2\\sigma_h^2}\\right)
+        \\mathrm{exp}\\left(-\\frac{(\phi-\phi'_{hi})^2}
+        {2\\sigma_h^2}\\right)
+    
+    Pairs of "hotspots" separated by a particular angle will contribute
+    to the scattering kernel in the form of a double Gaussian peak.
+
+    Parameters
+    ----------
+    phi_h
+        The position of the hotspots by their angle in the x-y plane.
+        In degrees, but converted to radians internally.
+    dphi_h
+        The connecting angle between the hotspots. In degrees, but
+        converted to radians internally. Only pairs of hotspots with
+        this particular connecting angle will contribute to the
+        scattering kernel.
+    W_h
+        The amplitude of each Gaussian pair in the scattering kernel.
+        In units of angstrom^2 THz.
+    sigma_h
+        The width of the Gaussians (in radians).
+    sigma_z
+        The width of the Forward scattering in the z-direction
+        (in inverse angstroms).
+    """
+    def __init__(self, phi_h: Sequence[Real], dphi_h: Real, W_h: Real,
+                 sigma_h: Sequence[Real], sigma_z: Real, tol: Real = 1e-5):
+        self.phi_h = np.deg2rad(np.array(phi_h))
+        self.dphi_h = np.deg2rad(dphi_h)
+        self.W_h = W_h
+        self.sigma_h = sigma_h
+        self.sigma_z = sigma_z
+
+    def __call__(self, kx: ArrayLike, ky: ArrayLike, kz: ArrayLike,
+                 kx_prime: ArrayLike, ky_prime: ArrayLike,
+                 kz_prime: ArrayLike):
+        diff_z = np.abs(kz - kz_prime)
+        gaussian_z = np.exp(-diff_z**2 / (2 * self.sigma_z**2))
+        gaussian_phi = np.zeros_like(gaussian_z)
+        for i in range(len(self.phi_h)):
+            for j in range(i, len(self.phi_h)):
+                hotspot_diff = abs(_make_angle_periodic(
+                    self.phi_h[j] - self.phi_h[i])) - self.dphi_h
+                if abs(hotspot_diff) < 1e-5:
+                    hotspot = _make_angle_periodic(self.phi_h[i])
+                    hotspot_prime = _make_angle_periodic(self.phi_h[j])
+                    phi = np.arctan2(ky, kx)
+                    phi_prime = np.arctan2(ky_prime, kx_prime)
+                    phi_diff = _make_angle_periodic(phi - hotspot)
+                    phi_prime_diff = _make_angle_periodic(
+                        phi_prime - hotspot_prime)
+                    gaussian = np.exp(-phi_diff**2 / (2*self.sigma_h**2))
+                    gaussian_prime = np.exp(
+                        -phi_prime_diff**2 / (2*self.sigma_h**2))
+                    gaussian_phi += np.outer(gaussian, gaussian_prime)
+        return self.W_h * gaussian_z * gaussian_phi
+
+
 class OutOfPlaneImpurityScattering:
     """Scattering kernel based on forward scattering from
     out-of-plane charged impurities.
@@ -547,38 +552,6 @@ class SpinFluctuationScattering:
         diff_y = np.abs(ky - ky_prime) - self.Q[1]
         diff_abs_sq = diff_x**2 + diff_y**2
         return self.W_s / (1 + self.xi**2 * diff_abs_sq)
-
-class SpinFluctuationNematicScattering:
-    """Scattering kernel based on the spin fluctuations.
-    
-    .. math::
-        W(k, k') = (\\cos(ak_x)-\\cos(bk_y))^2
-            (\\cos(ak'_x)-\\cos(bk'_y))^2 W_{\\mathrm{sf}}(k, k')
-    
-    Parameters
-    ----------
-    W_s
-        The amplitude of the spin fluctuation kernel.
-    xi
-        The correlation length of the spin fluctuations (in angstroms).
-    Q
-        The wavevector of the spin fluctuations, in units of 1/angstrom.
-    a
-        The coefficient for the anisotropic term in the kernel function.
-    b
-        The coefficient for the anisotropic term in the kernel function.
-    """
-    def __init__(self, W_s: Real, xi: Real, Q: Sequence[Real], a, b):
-        self.Wsf = SpinFluctuationScattering(W_s, xi, Q)
-        self.a = a
-        self.b = b
-
-    def __call__(self, kx: ArrayLike, ky: ArrayLike, kz: ArrayLike,
-                 kx_prime: ArrayLike, ky_prime: ArrayLike,
-                 kz_prime: ArrayLike):
-        factor = ((np.cos(self.a * kx) - np.cos(self.b * ky))
-                  * (np.cos(self.a * kx_prime) - np.cos(self.b * ky_prime)))
-        return factor**2 * self.Wsf(kx, ky, kz, kx_prime, ky_prime, kz_prime)
 
 
 class AzimuthalKernelFunction:
@@ -789,10 +762,8 @@ def build_kernel(kernel, kernel_params):
           | and :math:`P_{l'}(\\cos \\theta)`. Note that, to keep the
           | normalization consistent, this kernel actually uses the
           | spherical harmonics :math:`Y^{m=0}_l(\\theta, \\phi)`.
-        * | ``'hotspot_phi'``: See
-          | `elecboltz.kernel.AzimuthalHotspotScattering` for details.
-        * | ``'hotspot_phi_z'``: See
-          | `elecboltz.kernel.Quasi2DHotspotScattering` for details.
+        * | ``'hotspot'``: See
+          | `elecboltz.kernel.HotspotScattering` for details.
         
         Kernels without explicit basis functions include:
 
@@ -883,17 +854,12 @@ def build_kernel(kernel, kernel_params):
 def _build_explicit_kernel(kernel, kernel_params):
     if kernel == 'isotropic':
         return IsotropicKernel(kernel_params['W_0'])
-    elif kernel == 'hotspot_phi':
-        return AzimuthalHotspotKernel(
+    elif (kernel == 'hotspot'
+          or kernel == 'hotspot_phi'): # deprecated
+        return HotspotKernel(
             kernel_params['phi_h'], kernel_params['dphi_h'],
             kernel_params['W_h'], kernel_params['sigma_h'],
-            kernel_params.get('tol', 1e-5))
-    elif kernel == 'hotspot_phi_z':
-        return Quasi2DHotspotKernel(
-            kernel_params['phi_h'], kernel_params['dphi_h'],
-            kernel_params['W_h'], kernel_params['sigma_phi'],
-            kernel_params['sigma_z'],
-            kernel_params.get('tol', 1e-5))
+            kernel_params.get('p', 1.0), kernel_params.get('tol', 1e-5))
     elif kernel == 'spherical':
         return SphericalKernel(kernel_params)
     elif kernel == 'cylindrical':
@@ -957,7 +923,13 @@ def _build_anisotropic_gaussian_kernel(kernel, kernel_params):
 
 
 def _build_misc_kernel(kernel, kernel_params):
-    if kernel == 'out_of_plane_impurity':
+    if kernel == 'hotspot_forward_z':
+        return CustomKernel(ForwardZHotspotScattering(
+            kernel_params['phi_h'], kernel_params['dphi_h'],
+            kernel_params['W_h'], kernel_params['sigma_h'],
+            kernel_params['sigma_z']),
+            **kernel_params)
+    elif kernel == 'out_of_plane_impurity':
         return CustomKernel(OutOfPlaneImpurityScattering(
             kernel_params['W_i'], kernel_params['q_tf'], kernel_params['d_i']),
             **kernel_params)
@@ -965,10 +937,6 @@ def _build_misc_kernel(kernel, kernel_params):
         return CustomKernel(SpinFluctuationScattering(
             kernel_params['W_s'], kernel_params['xi'], kernel_params['Q']),
             **kernel_params)
-    elif kernel == 'spin_fluctuation_nematic':
-        return CustomKernel(SpinFluctuationNematicScattering(
-            kernel_params['W_s'], kernel_params['xi'], kernel_params['Q'],
-            kernel_params['a'], kernel_params['b']), **kernel_params)
     return None
 
 

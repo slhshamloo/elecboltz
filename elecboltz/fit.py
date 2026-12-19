@@ -189,9 +189,9 @@ class FittingRoutine:
                          name, y_label_i, y_label_j)
             for label in y0:
                 y_fit[label] /= y0[label]
-            if y_normalize is not None:
-                for label in y_fit:
-                    y_fit[label] *= y_normalize[label]
+        if y_normalize is not None:
+            for label in y_fit:
+                y_fit[label] *= y_normalize[label]
         return y_fit
     
     def _calculate_multi(self, param_values):
@@ -228,9 +228,9 @@ class FittingRoutine:
                 y0 = _calc_y(cond, x, self.y_data, name, y_label_i, y_label_j)
                 for label in y_fit:
                     y_fit[label] /= y0[label]
-                if self.y_normalize[0] is not None:
-                    for label in y_fit:
-                        y_fit[label] *= self.y_normalize[0][label][i]
+            if self.y_normalize[0] is not None:
+                for label in y_fit:
+                    y_fit[label] *= self.y_normalize[0][label][i]
             x_data_set = {label: x[i] for label, x in self.x_data.items()}
             y_data_set = {label: y[i] for label, y in self.y_data.items()}
             y_fit = self.postprocess(x_data_set, y_fit)

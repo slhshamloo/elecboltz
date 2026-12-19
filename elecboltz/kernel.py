@@ -597,6 +597,40 @@ class AzimuthalKernelFunction:
             np.cos(self.m*phi_mean - self.phi_0_rad))**self.nu
 
 
+class AzimuthalCosineKernel:
+    """Forward/Backward scattering kernel based on the cosine of
+    the difference of the angles of the wavevectors of the
+    incoming and outgoing states in the x-y plane.
+    
+    .. math::
+        W(\\phi, \\phi') = W_1(1\\pm\\cos(\\phi-\\phi'))
+    
+    Call the object like ``W(kx, ky, kz, kx_prime, ky_prime, kz_prime)``
+    to evaluate the kernel function at the given wavevectors.
+
+    Parameters
+    ----------
+    W_1
+        The amplitude of the cosine kernel.
+    backward
+        Whether the kernel is backward scattering (``1-cos(phi-phi')``)
+        or forward scattering (``1+cos(phi-phi')``).
+    """
+    def __init__(self, W_1: Real, backward: bool = False):
+        self.W_1 = W_1
+        self.backward = backward
+
+    def __call__(self, kx: ArrayLike, ky: ArrayLike, kz: ArrayLike,
+                 kx_prime: ArrayLike, ky_prime: ArrayLike,
+                 kz_prime: ArrayLike):
+        phi = np.arctan2(ky, kx)
+        phi_prime = np.arctan2(ky_prime, kx_prime)
+        if self.backward:
+            return self.W_1 * (1 - np.cos(phi-phi_prime))
+        else:
+            return self.W_1 * (1 + np.cos(phi-phi_prime))
+
+
 class GaussianScattering:
     """Scattering kernel based on a Gaussian of the difference of the
     wavevectors of the incoming and outgoing states.
@@ -623,13 +657,17 @@ class GaussianScattering:
         scattering that is peaked at a non-zero momentum transfer, such
         as forward scattering (delta = 0) or backward scattering (delta
         = ``2|k|``).
+    planar
+        Whether the Gaussian is a function of the in-plane momentum transfer
+        (planar scattering) or the full momentum transfer (3D scattering).
     """
     def __init__(self, W: Real, sigma: Real, delta: Real = 0.0,
-                 backward: bool = False):
+                 backward: bool = False, planar: bool = True):
         self.W = W
         self.sigma = sigma
         self.delta = delta
         self.backward = backward
+        self.planar = planar
 
     def __call__(self, kx: ArrayLike, ky: ArrayLike, kz: ArrayLike,
                  kx_prime: ArrayLike, ky_prime: ArrayLike,
@@ -637,8 +675,11 @@ class GaussianScattering:
         sign = -1 if self.backward else 1
         diff_x = kx - sign * kx_prime
         diff_y = ky - sign * ky_prime
-        diff_z = kz - sign * kz_prime
-        diff_abs = np.sqrt(diff_x**2 + diff_y**2 + diff_z**2)
+        if self.planar:
+            diff_abs = np.sqrt(diff_x**2 + diff_y**2)
+        else:
+            diff_z = kz - sign * kz_prime
+            diff_abs = np.sqrt(diff_x**2 + diff_y**2 + diff_z**2)
 
         return self.W * np.exp(-(diff_abs-self.delta)**2 / (2*self.sigma**2))
 
@@ -923,7 +964,12 @@ def _build_anisotropic_gaussian_kernel(kernel, kernel_params):
 
 
 def _build_misc_kernel(kernel, kernel_params):
-    if kernel == 'hotspot_forward_z':
+    if kernel == 'cosine_phi':
+        return CustomKernel(AzimuthalCosineKernel(
+            kernel_params['W_1'],
+            backward=kernel_params.get('backward', False)),
+            **kernel_params)
+    elif kernel == 'hotspot_forward_z':
         return CustomKernel(ForwardZHotspotScattering(
             kernel_params['phi_h'], kernel_params['dphi_h'],
             kernel_params['W_h'], kernel_params['sigma_h'],
